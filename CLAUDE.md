@@ -1,5 +1,10 @@
 # gas — Claude Code Guidelines
 
+@AGENTS.md
+
+`AGENTS.md` (a dalt) té les regles d'arquitectura que llegeix qualsevol agent. Les decisions noves es
+documenten a `docs/adr/` amb la skill `adr`.
+
 ## Arquitectura general
 
 Projecte Go seguint DDD minimalista, sense Temporal. Tres bounded contexts principals:
