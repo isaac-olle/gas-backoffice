@@ -24,7 +24,7 @@ func TestIntegrationPostgresClientSecretRepository(t *testing.T) {
 	subscriptionID, err := ids.NewSubscriptionIdFromString(rawSubscriptionID)
 	require.NoError(t, err)
 	repo := infrastructure.NewPostgresClientSecretRepository(pool)
-	clientID := ids.NewClientId()
+	clientID := integrationtest.BackofficeClient(t, pool, subscriptionID)
 	secretID := ids.NewClientSecretId()
 	t.Cleanup(func() { _ = repo.HardDelete(ctx, secretID) })
 

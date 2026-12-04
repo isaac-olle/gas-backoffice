@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/google/uuid"
+	"github.com/isaac-olle/gas-backoffice/internal/shared/domain/vo/ids"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
@@ -49,6 +50,21 @@ func BackofficeSubscription(t *testing.T, pool *pgxpool.Pool) (ownerID, subscrip
 		_, _ = pool.Exec(ctx, `DELETE FROM backoffice.users WHERE id=$1`, ownerID)
 	})
 	return ownerID, subscriptionID
+}
+
+// BackofficeClient creates an active client in the given subscription.
+func BackofficeClient(t *testing.T, pool *pgxpool.Pool, subscriptionID ids.SubscriptionId) ids.ClientId {
+	t.Helper()
+	ctx := context.Background()
+	clientID := ids.NewClientId()
+	t.Cleanup(func() {
+		_, _ = pool.Exec(ctx, `DELETE FROM backoffice.clients WHERE id = $1`, clientID.String())
+	})
+	if _, err := pool.Exec(ctx, `INSERT INTO backoffice.clients (id,name,subscription_id) VALUES ($1,$2,$3)`,
+		clientID.String(), "Integration Client", subscriptionID.String()); err != nil {
+		t.Fatalf("insert integration client: %v", err)
+	}
+	return clientID
 }
 
 // ProtectedResource creates a protected resource with its required subscription.

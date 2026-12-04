@@ -9,6 +9,8 @@ const SubscriptionDeletedType event.Type = "backoffice.subscription.deleted"
 
 type SubscriptionDeleted struct{ event.BaseEvent }
 
+func (e SubscriptionDeleted) Type() event.Type { return SubscriptionDeletedType }
+
 func NewSubscriptionDeleted(id string) SubscriptionDeleted {
 	return SubscriptionDeleted{BaseEvent: event.NewEvent(id, SubscriptionDeletedType, false, nil, aggregate.Name("backoffice.subscription"))}
 }
