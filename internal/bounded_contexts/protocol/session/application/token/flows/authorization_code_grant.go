@@ -71,6 +71,9 @@ func (h *AuthorizationCodeGrantHandler) Execute(ctx context.Context, req token.R
 		if err = client.AssertPublic(req.IsPublic); err != nil {
 			return app_errors.AddTrace(err)
 		}
+		if err = sess.EnsureCurrentAuthorization(client); err != nil {
+			return app_errors.AddTrace(err)
+		}
 
 		sess.Consume()
 

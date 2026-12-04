@@ -2,22 +2,18 @@ package infrastructure
 
 import (
 	"context"
+
 	"github.com/isaac-olle/gas-backoffice/internal/bounded_contexts/security/key_pairs"
 	"github.com/isaac-olle/gas-backoffice/internal/bounded_contexts/security/key_pairs/infrastructure/jwt_verifiers"
+	"github.com/isaac-olle/gas-backoffice/internal/shared/crypto/jwt"
 )
 
 type JwtTokenVerifier struct {
-	signatureVerifier     *jwt_verifiers.Signature
-	expectedClaimVerifier *jwt_verifiers.ExpectedClaim
-	expirationVerifier    *jwt_verifiers.ExpirationVerifier
+	signatureVerifier *jwt_verifiers.Signature
 }
 
 func NewJwtTokenVerifier() *JwtTokenVerifier {
-	return &JwtTokenVerifier{
-		signatureVerifier:     jwt_verifiers.NewSignatureVerifier(),
-		expectedClaimVerifier: jwt_verifiers.NewExpectedClaimVerifier(),
-		expirationVerifier:    jwt_verifiers.NewExpirationVerifier(),
-	}
+	return &JwtTokenVerifier{signatureVerifier: jwt_verifiers.NewSignatureVerifier()}
 }
 
 func (v *JwtTokenVerifier) Verify(
@@ -31,14 +27,14 @@ func (v *JwtTokenVerifier) Verify(
 	if err != nil {
 		return nil, err
 	}
-
-	if verifyExpiration {
-		if err := v.expirationVerifier.Verify(claims); err != nil {
-			return nil, err
-		}
+	verifier := jwt.NewClaimsVerifier()
+	for name, value := range expectedClaims {
+		verifier.WithExpectedClaim(name, value)
 	}
-
-	if err := v.expectedClaimVerifier.Verify(claims, expectedClaims); err != nil {
+	if verifyExpiration {
+		verifier.WithVerifyExpiration()
+	}
+	if err := verifier.Verify(claims); err != nil {
 		return nil, err
 	}
 

@@ -8,3 +8,4 @@
 - [ADR-006 — Keep the outbox as an outgoing buffer](0006-keep-outbox-as-an-outgoing-buffer.md) · Accepted
 - [ADR-007 — Distinguish backoffice access and refresh tokens](0007-distinguish-backoffice-access-and-refresh-tokens.md) · Accepted
 - [ADR-008 — Rotate backoffice refresh tokens on use](0008-rotate-backoffice-refresh-tokens-on-use.md) · Accepted
+- [ADR-009 — Validate and consume client assertions before issuing tokens](0009-validate-and-consume-client-assertions.md) · Accepted

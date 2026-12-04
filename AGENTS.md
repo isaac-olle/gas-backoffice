@@ -298,6 +298,8 @@ v2/tests/{unit,integration}/, v2/tests/support.py
   `backoffice_access`; session refresh uses `backoffice_refresh`. See [ADR-007](docs/adr/0007-distinguish-backoffice-access-and-refresh-tokens.md).
 - Backoffice refresh tokens carry a signed `jti`. Rotate the session's current ID atomically before
   sending replacement cookies. See [ADR-008](docs/adr/0008-rotate-backoffice-refresh-tokens-on-use.md).
+- Security verifies `private_key_jwt` against the configured token endpoint audience. The protocol
+  adapter checks reuse of the verified `jti` within its process. See [ADR-009](docs/adr/0009-validate-and-consume-client-assertions.md).
 - **Chain of responsibility:** `HandlerChain` runs several handlers in one transaction; the error middleware
   runs every `ErrorManager` in turn; the execution BC's client authentication tries each `Method` until one
   `CanProcess` the credentials.

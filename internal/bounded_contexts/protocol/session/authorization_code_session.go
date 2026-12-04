@@ -341,10 +341,36 @@ func (s *AuthorizationCodeSession) CheckExchangeParams(clientID, redirectURI str
 	return nil
 }
 
-// CheckPkce verifies the PKCE code_verifier if the session uses PKCE.
-// Returns (true, nil) on success, (true, err) on failure, (false, nil) if PKCE is not configured.
+func (s *AuthorizationCodeSession) EnsureCurrentAuthorization(client *Client) error {
+	scopes := strings.Fields(s.scope.String())
+	for _, scope := range scopes {
+		if !client.HasScope(scope) {
+			return app_errors.BadRequestError(ErrAuthorizationCodeScopesChanged).
+				WithDescription("an authorization code scope is no longer allowed for this client")
+		}
+	}
+
+	protectedResourceID, err := client.ResolveProtectedResourceId(scopes)
+	if err != nil {
+		return app_errors.BadRequestError(ErrAuthorizationCodeScopesChanged).
+			WithDescription("the authorization code scopes no longer resolve to one protected resource").
+			WithCause(err, false)
+	}
+	if protectedResourceID != s.protectedResourceId {
+		return app_errors.BadRequestError(ErrAuthorizationCodeScopesChanged).
+			WithDescription("the authorization code scopes no longer resolve to the original protected resource")
+	}
+	return nil
+}
+
+// CheckPkce verifies the code_verifier against the original authorization request.
+// The boolean reports whether that request used PKCE.
 func (s *AuthorizationCodeSession) CheckPkce(codeVerifier string) (bool, error) {
 	if s.pkce == nil {
+		if codeVerifier != "" {
+			return false, app_errors.BadRequestError(ErrInvalidCodeVerifier).
+				WithDescription("code_verifier requires a code_challenge in the authorization request")
+		}
 		return false, nil
 	}
 	if codeVerifier == "" {

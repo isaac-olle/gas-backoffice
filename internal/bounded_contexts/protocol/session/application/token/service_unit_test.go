@@ -122,6 +122,81 @@ func TestAuthorizationCodeGrantExpired(t *testing.T) {
 	assert.False(t, sess.IsConsumed())
 }
 
+func TestAuthorizationCodeGrantRejectsVerifierWithoutChallenge(t *testing.T) {
+	t.Parallel()
+
+	clientID := uuid.NewString()
+	sess := newAuthSessionMother(t, clientID, "https://example.com/cb", "authcode")
+	repo := &mockSessionRepo{byCode: sess}
+	h := newAuthorizationCodeGrantHandler(repo, &mockClientRepo{client: newAuthCodeClientMother(clientID)},
+		&mockAccessTokenGenerator{}, &mockIDTokenGenerator{})
+
+	response, err := h.Execute(context.Background(), token.Request{
+		ClientID: clientID, Code: "authcode", RedirectURI: "https://example.com/cb", CodeVerifier: "verifier",
+	})
+	require.Nil(t, response)
+	var appError *app_errors.AppError
+	require.ErrorAs(t, err, &appError)
+	assert.Equal(t, session.ErrInvalidCodeVerifier, appError.Code)
+	assert.Nil(t, repo.saved)
+	assert.False(t, sess.IsConsumed())
+}
+
+func TestAuthorizationCodeGrantChecksCurrentScopesAndProtectedResource(t *testing.T) {
+	t.Parallel()
+
+	resourceID, otherResourceID := uuid.NewString(), uuid.NewString()
+	openID := session.NewScope("openid-scope", "openid", resourceID, "resource")
+	email := session.NewScope("email-scope", "email", resourceID, "resource")
+	otherOpenID := session.NewScope("other-openid-scope", "openid", otherResourceID, "other")
+	otherEmail := session.NewScope("other-email-scope", "email", otherResourceID, "other")
+	for _, tt := range []struct {
+		name    string
+		scopes  []*session.Scope
+		invalid bool
+	}{
+		{name: "keeps the original scopes when the client gains another scope", scopes: []*session.Scope{
+			openID, email, session.NewScope("profile-scope", "profile", resourceID, "resource"),
+		}},
+		{name: "rejects a revoked scope", scopes: []*session.Scope{openID}, invalid: true},
+		{name: "rejects scopes that resolve to another protected resource", scopes: []*session.Scope{otherOpenID, otherEmail}, invalid: true},
+		{name: "rejects scopes that no longer resolve to the same resource", scopes: []*session.Scope{openID, otherEmail}, invalid: true},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
+			clientID := uuid.NewString()
+			p := newAuthSessionMother(t, clientID, "https://example.com/cb", "authcode").ToPrimitives()
+			p.Scope, p.ProtectedResourceId = "openid email", resourceID
+			sess, err := session.AuthorizationCodeSessionFromPrimitives(p)
+			require.NoError(t, err)
+			repo := &mockSessionRepo{byCode: sess}
+			client := newAuthCodeClientMother(clientID)
+			client.Scopes = tt.scopes
+			h := newAuthorizationCodeGrantHandler(repo, &mockClientRepo{client: client},
+				&mockAccessTokenGenerator{token: "access-token"}, &mockIDTokenGenerator{token: "id-token"})
+
+			response, err := h.Execute(context.Background(), token.Request{
+				ClientID: clientID, Code: "authcode", RedirectURI: "https://example.com/cb",
+			})
+			if tt.invalid {
+				require.Nil(t, response)
+				var appError *app_errors.AppError
+				require.ErrorAs(t, err, &appError)
+				assert.Equal(t, session.ErrAuthorizationCodeScopesChanged, appError.Code)
+				assert.Nil(t, repo.saved)
+				assert.False(t, sess.IsConsumed())
+				return
+			}
+			require.NoError(t, err)
+			require.NotNil(t, response)
+			assert.Equal(t, "openid email", response.Scope)
+			assert.Equal(t, "access-token", response.AccessToken)
+			assert.True(t, sess.IsConsumed())
+		})
+	}
+}
+
 func TestAuthorizationCodeGrantVersionConflict(t *testing.T) {
 	clientID := uuid.NewString()
 	sess := newAuthSessionMother(t, clientID, "https://example.com/cb", "authcode")

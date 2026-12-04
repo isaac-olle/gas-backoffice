@@ -13,6 +13,7 @@ import (
 	"github.com/isaac-olle/gas-backoffice/internal/shared/logger"
 	persistanceInfra "github.com/isaac-olle/gas-backoffice/internal/shared/persistance/infrastructure"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/isaac-olle/gas-backoffice/cmd/api/bootstrap/modules"
@@ -67,6 +68,10 @@ func Run() error {
 		uow,
 	)
 	tokenEndpoint := cfg.Application.ProtocolUrl + "/oidc/token"
+	clientAssertionAudience := strings.TrimSpace(cfg.Security.ClientAssertionAudience)
+	if clientAssertionAudience == "" && cfg.Application.ProtocolUrl != "" {
+		clientAssertionAudience = strings.TrimRight(cfg.Application.ProtocolUrl, "/") + "/oidc/token"
+	}
 	authorizeEndpoint := cfg.Application.ProtocolUrl + "/oidc/authorize"
 	jwksEndpoint := cfg.Application.ProtocolUrl + "/oidc/jwks"
 	modules.RegisterBackoffice(
@@ -91,6 +96,7 @@ func Run() error {
 		outboxEventBus,
 		subsManager,
 		encrypter,
+		clientAssertionAudience,
 	)
 
 	eventBus := subsManager.Build()

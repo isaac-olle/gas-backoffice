@@ -42,3 +42,16 @@ func TestOAuth2TokenErrorPresenterVersionConflict(t *testing.T) {
 	require.NoError(t, json.Unmarshal(recorder.Body.Bytes(), &body))
 	require.Equal(t, "invalid_grant", body["error"])
 }
+
+func TestOAuth2TokenErrorPresenterRevokedAuthorizationCodeScope(t *testing.T) {
+	t.Parallel()
+
+	recorder := httptest.NewRecorder()
+	ctx, _ := gin.CreateTestContext(recorder)
+	NewOAuth2TokenErrorPresenter().Present(ctx, app_errors.BadRequestError("AUTHORIZATION_CODE_SCOPES_CHANGED"))
+
+	require.Equal(t, http.StatusBadRequest, recorder.Code)
+	var body map[string]any
+	require.NoError(t, json.Unmarshal(recorder.Body.Bytes(), &body))
+	require.Equal(t, "invalid_grant", body["error"])
+}

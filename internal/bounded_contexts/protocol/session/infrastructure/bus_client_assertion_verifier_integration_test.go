@@ -5,46 +5,88 @@ package infrastructure_test
 import (
 	"context"
 	"testing"
-
-	"github.com/stretchr/testify/assert"
-	"github.com/stretchr/testify/require"
-
-	verifyAssertion "github.com/isaac-olle/gas-backoffice/internal/bounded_contexts/security/client_assertion_keys/application/verify_assertion"
+	"time"
 
 	"github.com/isaac-olle/gas-backoffice/internal/bounded_contexts/protocol/session/infrastructure"
+	"github.com/isaac-olle/gas-backoffice/internal/bounded_contexts/security/client_assertion_keys"
+	"github.com/isaac-olle/gas-backoffice/internal/shared/domain/vo/ids"
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 )
 
 func TestIntegrationBusClientAssertionVerifier_Verify(t *testing.T) {
 	t.Parallel()
 
-	t.Run("dispatches to the query bus and returns its error", func(t *testing.T) {
+	t.Run("returns errors from assertion verification", func(t *testing.T) {
 		t.Parallel()
-		bus := &mockQueryBus{err: assert.AnError}
-		v := infrastructure.NewBusClientAssertionVerifier(bus)
+		verifier := infrastructure.NewBusClientAssertionVerifier(&mockQueryBus{err: assert.AnError})
 
-		_, err := v.Verify(context.Background(), "jwt")
-
-		assert.Error(t, err)
+		clientID, err := verifier.Verify(context.Background(), "assertion")
+		require.ErrorIs(t, err, assert.AnError)
+		require.Empty(t, clientID)
 	})
 
 	t.Run("returns an error when the result has an unexpected type", func(t *testing.T) {
 		t.Parallel()
-		bus := &mockQueryBus{result: "not-claims"}
-		v := infrastructure.NewBusClientAssertionVerifier(bus)
+		verifier := infrastructure.NewBusClientAssertionVerifier(&mockQueryBus{result: "not-claims"})
 
-		_, err := v.Verify(context.Background(), "jwt")
-
-		assert.Error(t, err)
+		clientID, err := verifier.Verify(context.Background(), "assertion")
+		require.Error(t, err)
+		require.Empty(t, clientID)
 	})
 
-	t.Run("returns the client id from the claims", func(t *testing.T) {
+	for _, tt := range []struct {
+		name      string
+		expiresIn time.Duration
+	}{
+		{name: "expired assertion", expiresIn: -time.Minute},
+		{name: "assertion valid beyond the replay window", expiresIn: 6 * time.Minute},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			claims := client_assertion_keys.VerifiedAssertion{
+				ClientID: ids.NewClientId(), JWTID: "assertion-id", ExpiresAt: time.Now().Add(tt.expiresIn),
+			}
+			verifier := infrastructure.NewBusClientAssertionVerifier(&mockQueryBus{result: claims})
+
+			clientID, err := verifier.Verify(context.Background(), "assertion")
+			require.Error(t, err)
+			require.Empty(t, clientID)
+		})
+	}
+
+	t.Run("accepts only one concurrent use of the same jti", func(t *testing.T) {
 		t.Parallel()
-		bus := &mockQueryBus{result: &verifyAssertion.ClientClaims{ClientID: "client-1"}}
-		v := infrastructure.NewBusClientAssertionVerifier(bus)
+		claims := client_assertion_keys.VerifiedAssertion{
+			ClientID: ids.NewClientId(), JWTID: "assertion-id", ExpiresAt: time.Now().Add(time.Minute),
+		}
+		verifier := infrastructure.NewBusClientAssertionVerifier(&mockQueryBus{result: claims})
 
-		clientID, err := v.Verify(context.Background(), "jwt")
+		type result struct {
+			clientID string
+			err      error
+		}
+		start := make(chan struct{})
+		results := make(chan result, 2)
+		for range 2 {
+			go func() {
+				<-start
+				clientID, err := verifier.Verify(context.Background(), "assertion")
+				results <- result{clientID, err}
+			}()
+		}
+		close(start)
 
-		require.NoError(t, err)
-		assert.Equal(t, "client-1", clientID)
+		accepted := 0
+		for range 2 {
+			got := <-results
+			if got.err != nil {
+				require.Empty(t, got.clientID)
+				continue
+			}
+			accepted++
+			require.Equal(t, claims.ClientID.String(), got.clientID)
+		}
+		require.Equal(t, 1, accepted)
 	})
 }

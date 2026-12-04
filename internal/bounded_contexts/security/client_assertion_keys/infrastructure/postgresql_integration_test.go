@@ -91,21 +91,6 @@ func TestIntegrationJwtAssertionVerifierWithPostgresKeyRepository(t *testing.T) 
 	require.NoError(t, err)
 	privateKey, ok := parsed.(*ecdsa.PrivateKey)
 	require.True(t, ok)
-	makeAssertion := func(key *ecdsa.PrivateKey) string {
-		t.Helper()
-		claims := jwt.MapClaims{
-			"iss": clientID.String(), "sub": clientID.String(), "aud": "https://api.example/token",
-			"jti": "assertion-1", "exp": time.Now().Add(time.Minute).Unix(),
-		}
-		assertion, signErr := jwt.NewWithClaims(jwt.SigningMethodES256, claims).SignedString(key)
-		require.NoError(t, signErr)
-		return assertion
-	}
-	verifier := infrastructure.NewJwtAssertionVerifier(domain_services.NewClientAssertionKeyFinder(repo))
-	verified, err := verifier.Verify(ctx, makeAssertion(privateKey))
-	require.NoError(t, err)
-	assert.Equal(t, clientID.String(), verified["sub"])
-
 	wrongPrivatePEM, _, err := keyPairInfrastructure.NewPEMKeyGenerator().Generate("ES256")
 	require.NoError(t, err)
 	wrongBlock, _ := pem.Decode([]byte(wrongPrivatePEM))
@@ -114,6 +99,54 @@ func TestIntegrationJwtAssertionVerifierWithPostgresKeyRepository(t *testing.T) 
 	require.NoError(t, err)
 	wrongPrivateKey, ok := wrongParsed.(*ecdsa.PrivateKey)
 	require.True(t, ok)
-	_, err = verifier.Verify(ctx, makeAssertion(wrongPrivateKey))
-	assert.Error(t, err)
+
+	const audience = "https://gas.example/oidc/token"
+	verifier := infrastructure.NewJwtAssertionVerifier(domain_services.NewClientAssertionKeyFinder(repo), audience)
+	expiresAt := time.Now().Add(time.Minute).Truncate(time.Second)
+	for _, tt := range []struct {
+		name     string
+		change   string
+		value    any
+		wrongKey bool
+		wantErr  bool
+	}{
+		{name: "accepts all required claims"},
+		{name: "accepts an audience array", change: "aud", value: []string{audience}},
+		{name: "rejects a different issuer", change: "iss", value: "different-client", wantErr: true},
+		{name: "rejects a different audience", change: "aud", value: "https://other.example/oidc/token", wantErr: true},
+		{name: "requires an audience", change: "aud", wantErr: true},
+		{name: "rejects an expired assertion", change: "exp", value: time.Now().Add(-time.Minute).Unix(), wantErr: true},
+		{name: "requires an expiration", change: "exp", wantErr: true},
+		{name: "requires a jti", change: "jti", wantErr: true},
+		{name: "rejects the wrong signature", wrongKey: true, wantErr: true},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			claims := jwt.MapClaims{
+				"iss": clientID.String(), "sub": clientID.String(), "aud": audience, "jti": "assertion-id", "exp": expiresAt.Unix(),
+			}
+			if tt.change != "" {
+				if tt.value == nil {
+					delete(claims, tt.change)
+				} else {
+					claims[tt.change] = tt.value
+				}
+			}
+			signingKey := privateKey
+			if tt.wrongKey {
+				signingKey = wrongPrivateKey
+			}
+			signed, err := jwt.NewWithClaims(jwt.SigningMethodES256, claims).SignedString(signingKey)
+			require.NoError(t, err)
+			verified, err := verifier.Verify(ctx, signed)
+			if tt.wantErr {
+				require.Error(t, err)
+				return
+			}
+			require.NoError(t, err)
+			assert.Equal(t, clientID, verified.ClientID)
+			assert.Equal(t, "assertion-id", verified.JWTID)
+			assert.True(t, expiresAt.Equal(verified.ExpiresAt))
+		})
+	}
 }

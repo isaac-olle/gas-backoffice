@@ -91,7 +91,7 @@ func TestIntegrationSubscriptionDeletionCascadesThroughOutbox(t *testing.T) {
 	commands := commandinfra.NewTransactionalCommandBus(commandinfra.NewCommandBus(), pg.NewPostgresUnitOfWork(pool))
 	queries := queryinfra.NewQueryBus()
 	modules.RegisterBackoffice(pool, commands, queries, eventBus, subs, encrypter, "", "", "", "", "", "", "")
-	modules.RegisterSecurity(pool, commands, queries, eventBus, subs, encrypter)
+	modules.RegisterSecurity(pool, commands, queries, eventBus, subs, encrypter, "https://gas.example/oidc/token")
 	registry := event.NewBuilderRegistry()
 	modules.RegisterEventBuilders(registry)
 	failedEvents := infrastructure.NewPostgresFailedEventsRepository(pool)

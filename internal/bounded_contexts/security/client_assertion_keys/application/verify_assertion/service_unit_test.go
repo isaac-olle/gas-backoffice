@@ -4,11 +4,14 @@ import (
 	"context"
 	"errors"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/isaac-olle/gas-backoffice/internal/bounded_contexts/security/client_assertion_keys"
 	"github.com/isaac-olle/gas-backoffice/internal/bounded_contexts/security/client_assertion_keys/application/verify_assertion"
+	"github.com/isaac-olle/gas-backoffice/internal/shared/domain/vo/ids"
 )
 
 func TestVerifyClientAssertionService(t *testing.T) {
@@ -17,22 +20,14 @@ func TestVerifyClientAssertionService(t *testing.T) {
 	tests := []struct {
 		name           string
 		assertion      string
-		verifierClaims map[string]any
+		verifierClaims client_assertion_keys.VerifiedAssertion
 		verifierErr    error
 		wantErr        bool
-		wantClientID   string
 	}{
 		{
-			name:           "extracts client id from valid assertion claims",
+			name:           "returns the verified assertion claims",
 			assertion:      "some.jwt",
-			verifierClaims: map[string]any{"sub": "client-abc"},
-			wantClientID:   "client-abc",
-		},
-		{
-			name:           "returns empty client id when sub claim is missing",
-			assertion:      "tok",
-			verifierClaims: map[string]any{},
-			wantClientID:   "",
+			verifierClaims: client_assertion_keys.VerifiedAssertion{ClientID: ids.NewClientId(), JWTID: "assertion-id", ExpiresAt: time.Now().Add(time.Minute)},
 		},
 		{
 			name:        "returns error when verifier rejects assertion",
@@ -58,9 +53,7 @@ func TestVerifyClientAssertionService(t *testing.T) {
 			}
 			require.NoError(t, err)
 
-			claims, ok := result.(*verify_assertion.ClientClaims)
-			require.True(t, ok)
-			assert.Equal(t, tc.wantClientID, claims.ClientID)
+			assert.Equal(t, tc.verifierClaims, result)
 		})
 	}
 }

@@ -35,6 +35,7 @@ func RegisterSecurity(
 	evtBus event2.Bus,
 	subsManager *SubscriptionManager,
 	encrypter persistance.Encrypter,
+	clientAssertionAudience string,
 ) {
 	keyPairRepo := keyPairInfra.NewPostgresKeyPairRepository(pool, encrypter)
 	clientAssertionKeyRepo := clientAssertionKeyInfra.NewPostgresClientAssertionKeyRepository(pool)
@@ -70,7 +71,7 @@ func RegisterSecurity(
 	clientSecretVerifier := clientSecretInfra.NewArgon2SecretVerifier(clientSecretRepo)
 	qryBus.Register(clientSecretVerify.QueryType, clientSecretVerify.NewQueryHandler(clientSecretVerify.NewService(clientSecretVerifier)))
 
-	clientAssertionVerifier := clientAssertionKeyInfra.NewJwtAssertionVerifier(clientAssertionKeyFinder)
+	clientAssertionVerifier := clientAssertionKeyInfra.NewJwtAssertionVerifier(clientAssertionKeyFinder, clientAssertionAudience)
 	qryBus.Register(clientVerifyAssertion.QueryType, clientVerifyAssertion.NewQueryHandler(clientVerifyAssertion.NewService(clientAssertionVerifier)))
 	keyPairTokenGenerator := keyPairInfra.NewJwtTokenGenerator()
 	keyPairTokenVerifier := keyPairInfra.NewJwtTokenVerifier()

@@ -92,6 +92,11 @@ resource "digitalocean_app" "backoffice" {
       }
 
       env {
+        key   = "GAS_CLIENT_ASSERTION_AUDIENCE"
+        value = var.gas_client_assertion_audience
+      }
+
+      env {
         key   = "ENCRYPTION_KEY"
         value = var.encryption_key
         type  = "SECRET"

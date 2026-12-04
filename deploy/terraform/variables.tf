@@ -32,6 +32,10 @@ variable "backoffice_client_secret" {
 }
 variable "backoffice_client_redirect_uri" { type = string }
 variable "gas_protocol_url" { type = string }
+variable "gas_client_assertion_audience" {
+  type    = string
+  default = ""
+}
 variable "encryption_key" {
   type      = string
   sensitive = true

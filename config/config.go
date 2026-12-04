@@ -21,7 +21,8 @@ type Config struct {
 type SecurityConfig struct {
 	// EncryptionKey is a base64-encoded 32-byte key (AES-256) used to encrypt
 	// secrets at rest (e.g. identity provider client secrets).
-	EncryptionKey string `yaml:"encryption_key"`
+	EncryptionKey           string `yaml:"encryption_key"`
+	ClientAssertionAudience string `yaml:"client_assertion_audience"`
 }
 
 type ServerConfig struct {

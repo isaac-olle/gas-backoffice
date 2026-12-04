@@ -21,3 +21,4 @@ databases:
 
 security:
   encryption_key: ${ENCRYPTION_KEY}
+  client_assertion_audience: "${GAS_CLIENT_ASSERTION_AUDIENCE}"
