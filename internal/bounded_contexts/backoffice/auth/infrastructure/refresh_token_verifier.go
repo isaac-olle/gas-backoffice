@@ -2,13 +2,11 @@ package infrastructure
 
 import (
 	"context"
-	"encoding/json"
 	"fmt"
 
 	"github.com/isaac-olle/gas-backoffice/internal/bounded_contexts/backoffice/auth"
 	verifyJwt "github.com/isaac-olle/gas-backoffice/internal/bounded_contexts/security/key_pairs/application/verify_jwt"
 	"github.com/isaac-olle/gas-backoffice/internal/shared/buses/query"
-	"github.com/isaac-olle/gas-backoffice/internal/shared/domain/vo"
 	"github.com/isaac-olle/gas-backoffice/internal/shared/domain/vo/ids"
 )
 
@@ -29,11 +27,9 @@ func (v *RefreshTokenVerifier) Verify(ctx context.Context, token string) (*auth.
 			WithExpectedClaim("typ", "backoffice_refresh").
 			WithVerifyExpiration().
 			WithClaimsToReturn(map[string]any{
-				"sub":         nil,
-				"sid":         nil,
-				"system_role": nil,
-				"picture":     nil,
-				"memberships": nil,
+				"sub":     nil,
+				"sid":     nil,
+				"picture": nil,
 			}),
 	)
 	if err != nil {
@@ -44,10 +40,6 @@ func (v *RefreshTokenVerifier) Verify(ctx context.Context, token string) (*auth.
 	if !ok || userID == "" {
 		return nil, fmt.Errorf("refresh token has an invalid sub claim")
 	}
-	role, ok := claims["system_role"].(string)
-	if !ok || role == "" {
-		return nil, fmt.Errorf("refresh token has an invalid system_role claim")
-	}
 	sessionIDRaw, ok := claims["sid"].(string)
 	if !ok || sessionIDRaw == "" {
 		return nil, fmt.Errorf("refresh token has an invalid sid claim")
@@ -57,19 +49,8 @@ func (v *RefreshTokenVerifier) Verify(ctx context.Context, token string) (*auth.
 		return nil, fmt.Errorf("refresh token has an invalid sid claim: %w", err)
 	}
 
-	memberships := make([]vo.SubscriptionMembership, 0)
-	if raw, exists := claims["memberships"]; exists && raw != nil {
-		encoded, err := json.Marshal(raw)
-		if err != nil {
-			return nil, fmt.Errorf("marshal refresh token memberships: %w", err)
-		}
-		if err = json.Unmarshal(encoded, &memberships); err != nil {
-			return nil, fmt.Errorf("unmarshal refresh token memberships: %w", err)
-		}
-	}
-
 	picture, _ := claims["picture"].(string)
-	return &auth.RefreshTokenClaims{SessionID: sessionID, UserID: userID, SystemRole: role, Picture: picture, Memberships: memberships}, nil
+	return &auth.RefreshTokenClaims{SessionID: sessionID, UserID: userID, Picture: picture}, nil
 }
 
 var _ auth.RefreshTokenVerifier = (*RefreshTokenVerifier)(nil)

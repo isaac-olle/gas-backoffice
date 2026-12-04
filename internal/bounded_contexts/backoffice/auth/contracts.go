@@ -53,15 +53,18 @@ type RefreshTokenGenerator interface {
 }
 
 type RefreshTokenClaims struct {
-	SessionID   ids.SessionId
-	UserID      string
-	SystemRole  string
-	Picture     string
-	Memberships []vo.SubscriptionMembership
+	SessionID ids.SessionId
+	UserID    string
+	Picture   string
 }
 
 type RefreshTokenVerifier interface {
 	Verify(ctx context.Context, token string) (*RefreshTokenClaims, error)
+}
+
+type RefreshAuthorizationRepository interface {
+	// FindCurrentAuthorization returns an empty role when the user is missing or deleted.
+	FindCurrentAuthorization(ctx context.Context, userID ids.UserId) (vo.Role, []vo.SubscriptionMembership, error)
 }
 
 type CSRFTokenVerifier interface {

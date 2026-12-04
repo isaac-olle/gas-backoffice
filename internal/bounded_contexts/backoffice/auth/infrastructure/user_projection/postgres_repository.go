@@ -6,7 +6,10 @@ import (
 	"errors"
 	"fmt"
 
+	"github.com/isaac-olle/gas-backoffice/internal/bounded_contexts/backoffice/auth"
 	"github.com/isaac-olle/gas-backoffice/internal/bounded_contexts/backoffice/auth/domain/user_projection"
+	"github.com/isaac-olle/gas-backoffice/internal/shared/domain/vo"
+	"github.com/isaac-olle/gas-backoffice/internal/shared/domain/vo/ids"
 	"github.com/isaac-olle/gas-backoffice/internal/shared/persistance/infrastructure"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -31,6 +34,40 @@ func (r *UserProjectionRepository) FindByEmail(ctx context.Context, email string
 	return r.postgres.Find(ctx, query, r.fromRow, email)
 }
 
+func (r *UserProjectionRepository) FindCurrentAuthorization(ctx context.Context, userID ids.UserId) (vo.Role, []vo.SubscriptionMembership, error) {
+	// TODO: Measure this query under load. Reading memberships on every token refresh could become a bottleneck.
+	query := `
+		SELECT u.system_role, COALESCE((
+			SELECT jsonb_agg(jsonb_build_object(
+				'subscription_id', m.subscription_id, 'subscription_role', m.subscription_role
+			) ORDER BY m.subscription_id)
+			FROM backoffice.subscription_members m
+			JOIN backoffice.subscriptions s ON s.id = m.subscription_id AND s.deleted_at IS NULL
+			WHERE m.user_id = u.id
+		), '[]'::jsonb)
+		FROM backoffice.users u
+		WHERE u.id = $1 AND u.deleted_at IS NULL
+	`
+	var rawRole string
+	var rawMemberships []byte
+	err := r.postgres.QueryRow(ctx, query, userID.String()).Scan(&rawRole, &rawMemberships)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return "", nil, nil
+	}
+	if err != nil {
+		return "", nil, fmt.Errorf("read current user authorization: %w", err)
+	}
+	role, err := vo.NewRole(rawRole)
+	if err != nil {
+		return "", nil, err
+	}
+	var memberships []vo.SubscriptionMembership
+	if err = json.Unmarshal(rawMemberships, &memberships); err != nil {
+		return "", nil, fmt.Errorf("unmarshal current memberships: %w", err)
+	}
+	return role, memberships, nil
+}
+
 func (r *UserProjectionRepository) fromRow(row pgx.Row) (*user_projection.UserProjection, error) {
 	var p user_projection.UserProjection
 	var memberships []byte
@@ -48,3 +85,4 @@ func (r *UserProjectionRepository) fromRow(row pgx.Row) (*user_projection.UserPr
 }
 
 var _ user_projection.Repository = (*UserProjectionRepository)(nil)
+var _ auth.RefreshAuthorizationRepository = (*UserProjectionRepository)(nil)

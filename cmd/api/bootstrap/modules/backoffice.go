@@ -227,7 +227,7 @@ func RegisterBackoffice(
 			evtBus)))
 	refreshTokenVerifier := authInfra.NewRefreshTokenVerifier(qryBus, backofficeProtectedResourceId)
 	csrfVerifier := verify_csrf_token.NewService(sessionRepo)
-	refreshService := sessionRefresh.NewService(refreshTokenVerifier, tokenGenerator, tokenGenerator, csrfVerifier, sessionRepo, evtBus)
+	refreshService := sessionRefresh.NewService(refreshTokenVerifier, tokenGenerator, tokenGenerator, csrfVerifier, sessionRepo, userProjectionRepo, evtBus)
 	qryBus.Register(sessionRefresh.QueryType, sessionRefresh.NewQueryHandler(refreshService))
 
 }

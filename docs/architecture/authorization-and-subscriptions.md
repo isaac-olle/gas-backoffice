@@ -99,8 +99,10 @@ subscriptions is deliberately not copied into a global administrator token.
 }
 ```
 
-The token contains the memberships used by scoped authorization. Membership
-changes take effect in a newly issued or refreshed token.
+The token contains the memberships used by scoped authorization. On refresh,
+the backoffice reads the active user's current system role and the memberships
+of active subscriptions from PostgreSQL before generating the new tokens.
+Memberships already carried in an access token can be used until it expires.
 
 Migration `20260101000018_rename_general_user_to_subscription_user` converts the legacy database
 values `admin` and `tenant` to `system_administrator` and `subscription_user`.
@@ -134,9 +136,9 @@ Subscription membership changes are domain events. The outbox delivers those
 events to the user projection, which maintains `users.memberships` as a read
 model containing the subscription ID and membership role.
 
-The projection is not the source of truth. `subscription_members` is the
-subscription aggregate's persistence model; `users.memberships` exists to
-support authentication and read access efficiently.
+`subscription_members` is the source of truth for membership. The refresh
+flow reads it directly. Initial login and read paths use `users.memberships`,
+which is updated asynchronously by the projection.
 
 ## Deliberate non-goals
 

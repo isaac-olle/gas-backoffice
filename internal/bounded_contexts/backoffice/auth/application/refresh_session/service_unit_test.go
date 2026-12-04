@@ -8,6 +8,7 @@ import (
 	"github.com/isaac-olle/gas-backoffice/internal/bounded_contexts/backoffice/auth"
 	"github.com/isaac-olle/gas-backoffice/internal/bounded_contexts/backoffice/auth/application/refresh_session"
 	"github.com/isaac-olle/gas-backoffice/internal/shared/buses/event"
+	"github.com/isaac-olle/gas-backoffice/internal/shared/domain/vo"
 	"github.com/isaac-olle/gas-backoffice/internal/shared/domain/vo/ids"
 	"github.com/stretchr/testify/require"
 )
@@ -23,15 +24,35 @@ func (v *refreshVerifierStub) Verify(_ context.Context, token string) (*auth.Ref
 	return v.claims, v.err
 }
 
-type refreshAccessGenerator struct{ err error }
+type refreshAuthorization struct {
+	role        vo.Role
+	memberships []vo.SubscriptionMembership
+	err         error
+	userID      ids.UserId
+}
 
-func (g *refreshAccessGenerator) Generate(context.Context, *auth.Session) (string, error) {
+func (r *refreshAuthorization) FindCurrentAuthorization(_ context.Context, userID ids.UserId) (vo.Role, []vo.SubscriptionMembership, error) {
+	r.userID = userID
+	return r.role, r.memberships, r.err
+}
+
+type refreshAccessGenerator struct {
+	err     error
+	session *auth.Session
+}
+
+func (g *refreshAccessGenerator) Generate(_ context.Context, session *auth.Session) (string, error) {
+	g.session = session
 	return "access-token", g.err
 }
 
-type refreshTokenGenerator struct{ err error }
+type refreshTokenGenerator struct {
+	err     error
+	session *auth.Session
+}
 
-func (g *refreshTokenGenerator) GenerateRefreshToken(context.Context, *auth.Session) (string, error) {
+func (g *refreshTokenGenerator) GenerateRefreshToken(_ context.Context, session *auth.Session) (string, error) {
+	g.session = session
 	return "refresh-token", g.err
 }
 
@@ -64,7 +85,9 @@ func (v *refreshCSRFVerifier) Verify(_ context.Context, id ids.SessionId, token 
 func (b *refreshBus) Publish(_ context.Context, e []event.Event) { b.events += len(e) }
 
 func TestRefresh(t *testing.T) {
-	valid := &auth.RefreshTokenClaims{SessionID: ids.NewSessionId(), UserID: ids.NewUserId().String(), SystemRole: "system_administrator", Picture: "picture"}
+	userID := ids.NewUserId()
+	valid := &auth.RefreshTokenClaims{SessionID: ids.NewSessionId(), UserID: userID.String(), Picture: "picture"}
+	memberships := []vo.SubscriptionMembership{vo.NewSubscriptionMembership(ids.NewSubscriptionId(), vo.UserSubscriptionRole)}
 	tests := []struct {
 		name                                        string
 		claims                                      *auth.RefreshTokenClaims
@@ -73,16 +96,21 @@ func TestRefresh(t *testing.T) {
 		checkSession                                bool
 		wantErr                                     bool
 		csrfErr                                     error
+		authorizationErr                            error
+		userMissing                                 bool
+		memberships                                 []vo.SubscriptionMembership
 	}{
-		{name: "rotates tokens for an active session", claims: valid, active: true, checkSession: true},
+		{name: "rotates tokens with current permissions", claims: valid, active: true, checkSession: true, memberships: memberships},
+		{name: "rotates tokens after all memberships are revoked", claims: valid, active: true, checkSession: true},
 		{name: "rejects an invalid CSRF token", claims: valid, active: true, checkSession: true, csrfErr: errors.New("invalid CSRF token"), wantErr: true},
 		{name: "accepts valid claims without a session repository", claims: valid},
 		{name: "rejects invalid refresh tokens", claims: valid, verifyErr: errors.New("invalid token"), wantErr: true},
-		{name: "rejects missing user ids", claims: &auth.RefreshTokenClaims{SessionID: ids.NewSessionId(), SystemRole: "system_administrator"}, wantErr: true},
-		{name: "rejects missing roles", claims: &auth.RefreshTokenClaims{SessionID: ids.NewSessionId(), UserID: ids.NewUserId().String()}, wantErr: true},
+		{name: "rejects missing user ids", claims: &auth.RefreshTokenClaims{SessionID: ids.NewSessionId()}, wantErr: true},
+		{name: "rejects malformed user ids", claims: &auth.RefreshTokenClaims{SessionID: ids.NewSessionId(), UserID: "invalid"}, wantErr: true},
 		{name: "rejects inactive sessions", claims: valid, active: false, checkSession: true, wantErr: true},
 		{name: "rejects session repository errors", claims: valid, activeErr: errors.New("lookup failed"), checkSession: true, wantErr: true},
-		{name: "rejects invalid role claims", claims: &auth.RefreshTokenClaims{SessionID: ids.NewSessionId(), UserID: ids.NewUserId().String(), SystemRole: "invalid"}, wantErr: true},
+		{name: "rejects a missing or deleted user", claims: valid, active: true, checkSession: true, userMissing: true, wantErr: true},
+		{name: "rejects authorization lookup errors", claims: valid, active: true, checkSession: true, authorizationErr: errors.New("lookup failed"), wantErr: true},
 		{name: "wraps access token generation errors", claims: valid, active: true, checkSession: true, accessErr: errors.New("sign failed"), wantErr: true},
 		{name: "wraps refresh token generation errors", claims: valid, active: true, checkSession: true, refreshErr: errors.New("sign failed"), wantErr: true},
 	}
@@ -97,7 +125,11 @@ func TestRefresh(t *testing.T) {
 				sessions = sessionStub
 			}
 			csrfVerifier := &refreshCSRFVerifier{err: tt.csrfErr}
-			svc := refresh_session.NewService(verifier, access, refresh, csrfVerifier, sessions, bus)
+			authorization := &refreshAuthorization{role: vo.SubscriptionUserRole, memberships: tt.memberships, err: tt.authorizationErr}
+			if tt.userMissing {
+				authorization.role = ""
+			}
+			svc := refresh_session.NewService(verifier, access, refresh, csrfVerifier, sessions, authorization, bus)
 			result, err := svc.Refresh(context.Background(), refresh_session.NewQuery("refresh-token", "csrf-token"))
 			require.Equal(t, tt.wantErr, err != nil)
 			if tt.csrfErr != nil || !tt.wantErr {
@@ -113,11 +145,20 @@ func TestRefresh(t *testing.T) {
 			}
 			if tt.wantErr {
 				require.Zero(t, bus.events)
+				if tt.accessErr == nil && tt.refreshErr == nil {
+					require.Nil(t, access.session)
+					require.Nil(t, refresh.session)
+				}
 				return
 			}
 			got, ok := result.(refresh_session.Result)
 			require.True(t, ok)
 			require.Equal(t, refresh_session.Result{AccessToken: "access-token", RefreshToken: "refresh-token"}, got)
+			require.Equal(t, userID, authorization.userID)
+			require.Same(t, access.session, refresh.session)
+			session := access.session.ToPrimitives()
+			require.Equal(t, vo.SubscriptionUserRole.String(), session.Role)
+			require.Equal(t, tt.memberships, session.Memberships)
 			require.Equal(t, 1, bus.events)
 		})
 	}

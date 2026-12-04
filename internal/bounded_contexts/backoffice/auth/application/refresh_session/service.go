@@ -2,9 +2,11 @@ package refresh_session
 
 import (
 	"context"
+
 	"github.com/isaac-olle/gas-backoffice/internal/bounded_contexts/backoffice/auth"
 	"github.com/isaac-olle/gas-backoffice/internal/shared/app_errors"
 	"github.com/isaac-olle/gas-backoffice/internal/shared/buses/event"
+	"github.com/isaac-olle/gas-backoffice/internal/shared/domain/vo/ids"
 )
 
 type Result struct {
@@ -18,6 +20,7 @@ type Service struct {
 	refreshTokenGenerator auth.RefreshTokenGenerator
 	csrfVerifier          auth.CSRFTokenVerifier
 	sessionRepository     auth.SessionRepository
+	authorization         auth.RefreshAuthorizationRepository
 	eventBus              event.Bus
 }
 
@@ -26,12 +29,14 @@ func NewService(refreshTokenVerifier auth.RefreshTokenVerifier,
 	refreshTokenGenerator auth.RefreshTokenGenerator,
 	csrfVerifier auth.CSRFTokenVerifier,
 	sessionRepository auth.SessionRepository,
+	authorization auth.RefreshAuthorizationRepository,
 	eventBus event.Bus) *Service {
 	return &Service{refreshTokenVerifier: refreshTokenVerifier,
 		accessTokenGenerator:  accessTokenGenerator,
 		refreshTokenGenerator: refreshTokenGenerator,
 		csrfVerifier:          csrfVerifier,
 		sessionRepository:     sessionRepository,
+		authorization:         authorization,
 		eventBus:              eventBus}
 }
 
@@ -41,8 +46,9 @@ func (s *Service) Refresh(ctx context.Context, qry *Query) (any, error) {
 		return nil, app_errors.UnauthorizedError("INVALID_REFRESH_TOKEN").WithCause(err, false)
 	}
 
-	if claims.UserID == "" || claims.SystemRole == "" {
-		return nil, app_errors.UnauthorizedError("INVALID_REFRESH_TOKEN")
+	userID, err := ids.NewUserIdFromString(claims.UserID)
+	if err != nil {
+		return nil, app_errors.UnauthorizedError("INVALID_REFRESH_TOKEN").WithCause(err, false)
 	}
 	if s.sessionRepository != nil {
 		active, checkErr := s.sessionRepository.IsActive(ctx, claims.SessionID)
@@ -57,7 +63,15 @@ func (s *Service) Refresh(ctx context.Context, qry *Query) (any, error) {
 		}
 	}
 
-	session, err := auth.NewSessionWithIdAndMemberships(claims.SessionID, claims.UserID, claims.SystemRole, claims.UserID, claims.Picture, claims.Memberships)
+	role, memberships, err := s.authorization.FindCurrentAuthorization(ctx, userID)
+	if err != nil {
+		return nil, app_errors.InternalError(auth.ErrCannotCreateLoginSession).WithCause(err, false)
+	}
+	if role == "" {
+		return nil, app_errors.UnauthorizedError("INVALID_REFRESH_TOKEN")
+	}
+
+	session, err := auth.NewSessionWithIdAndMemberships(claims.SessionID, claims.UserID, role.String(), claims.UserID, claims.Picture, memberships)
 	if err != nil {
 		return nil, app_errors.UnauthorizedError("INVALID_REFRESH_TOKEN").WithCause(err, false)
 	}
