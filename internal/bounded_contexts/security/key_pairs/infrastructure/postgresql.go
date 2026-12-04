@@ -27,25 +27,42 @@ func NewPostgresKeyPairRepository(db *pgxpool.Pool, encrypter persistance.Encryp
 	}
 }
 
-func (r *PostgresKeyPairRepository) Save(ctx context.Context, keyPair *key_pairs.KeyPair) error {
-	p := keyPair.ToPrimitives()
-	authorId, authorRole := authorPrimitives(ctx)
-
-	encryptedPrivateKey, err := r.encrypter.Encrypt(string(p.PrivateKey))
-	if err != nil {
-		return fmt.Errorf("error encrypting private key: %w", err)
-	}
-
-	query := `
+const insertKeyPair = `
 		INSERT INTO security.key_pairs (id, protected_resource_id, algorithm, public_key, private_key, author_id, author_role)
 		VALUES ($1, $2, $3, $4, $5, $6, $7)
+	`
+
+func (r *PostgresKeyPairRepository) Insert(ctx context.Context, keyPair *key_pairs.KeyPair) error {
+	args, err := r.keyPairWriteArgs(ctx, keyPair)
+	if err != nil {
+		return err
+	}
+	return r.postgres.Insert(ctx, insertKeyPair+" ON CONFLICT (id) DO NOTHING", args...)
+}
+
+func (r *PostgresKeyPairRepository) Save(ctx context.Context, keyPair *key_pairs.KeyPair) error {
+	query := insertKeyPair + `
 		ON CONFLICT (id) DO UPDATE SET
 			protected_resource_id = EXCLUDED.protected_resource_id,
 			algorithm = EXCLUDED.algorithm,
 			public_key = EXCLUDED.public_key,
 			private_key = EXCLUDED.private_key
 	`
-	return r.postgres.Save(ctx, query, p.Id, p.ProtectedResourceId, p.Algorithm, p.PublicKey, []byte(encryptedPrivateKey), authorId, authorRole)
+	args, err := r.keyPairWriteArgs(ctx, keyPair)
+	if err != nil {
+		return err
+	}
+	return r.postgres.Save(ctx, query, args...)
+}
+
+func (r *PostgresKeyPairRepository) keyPairWriteArgs(ctx context.Context, keyPair *key_pairs.KeyPair) ([]any, error) {
+	p := keyPair.ToPrimitives()
+	authorId, authorRole := authorPrimitives(ctx)
+	encryptedPrivateKey, err := r.encrypter.Encrypt(string(p.PrivateKey))
+	if err != nil {
+		return nil, fmt.Errorf("error encrypting private key: %w", err)
+	}
+	return []any{p.Id, p.ProtectedResourceId, p.Algorithm, p.PublicKey, []byte(encryptedPrivateKey), authorId, authorRole}, nil
 }
 
 func (r *PostgresKeyPairRepository) SearchById(ctx context.Context, id ids.KeyPairId) (*key_pairs.KeyPair, error) {

@@ -69,7 +69,7 @@ func TestCreateClientSecretService_HappyPath(t *testing.T) {
 
 	var savedCS *client_secrets.ClientSecret
 	repo := csmocks.NewMockRepository(t)
-	repo.EXPECT().Save(mock.Anything, mock.Anything).Run(func(_ context.Context, cs *client_secrets.ClientSecret) {
+	repo.EXPECT().Insert(mock.Anything, mock.Anything).Run(func(_ context.Context, cs *client_secrets.ClientSecret) {
 		savedCS = cs
 	}).Return(nil)
 
@@ -148,7 +148,7 @@ func TestCreateClientSecretService_ErrorCases(t *testing.T) {
 			plainSecret: "plain",
 			hasher:      &mockSecretHasher{hash: "hash"},
 			setupRepo: func(repo *csmocks.MockRepository) {
-				repo.EXPECT().Save(mock.Anything, mock.Anything).Return(errors.New("db error"))
+				repo.EXPECT().Insert(mock.Anything, mock.Anything).Return(errors.New("db error"))
 			},
 			wantErrCode: client_secrets.ErrClientSecretNotSaved,
 		},

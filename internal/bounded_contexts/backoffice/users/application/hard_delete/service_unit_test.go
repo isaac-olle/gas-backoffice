@@ -20,6 +20,10 @@ type hardDeleteRepository struct {
 	deleted        ids.UserId
 }
 
+func (r *hardDeleteRepository) Insert(context.Context, *users.User) error {
+	panic("unexpected Insert call")
+}
+
 func (r *hardDeleteRepository) Save(context.Context, *users.User) error { return nil }
 func (r *hardDeleteRepository) SearchById(context.Context, ids.UserId) (*users.User, error) {
 	return r.user, r.err

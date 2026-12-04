@@ -25,6 +25,10 @@ type grantTypeRepository struct {
 	saved            int
 }
 
+func (r *grantTypeRepository) Insert(context.Context, *clients.Client) error {
+	return errors.New("unexpected Insert call")
+}
+
 func (r *grantTypeRepository) Save(context.Context, *clients.Client) error {
 	r.saved++
 	return r.saveErr

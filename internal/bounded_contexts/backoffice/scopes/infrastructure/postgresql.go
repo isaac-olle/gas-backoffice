@@ -25,21 +25,28 @@ func NewPostgresScopeRepository(db *pgxpool.Pool) *PostgresScopeRepository {
 	}
 }
 
-func (r *PostgresScopeRepository) Save(ctx context.Context, scope *scopes.Scope) error {
+func (r *PostgresScopeRepository) Insert(ctx context.Context, scope *scopes.Scope) error {
 	p := scope.ToPrimitives()
 	authorId, authorRole := authorPrimitives(ctx)
 	query := `
 		INSERT INTO backoffice.scopes (id, name, protected_resource_id, subscription_id, allowed_client_ids, is_system, enabled, author_id, author_role, version)
 		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
-		ON CONFLICT (id) DO UPDATE SET
-			name = EXCLUDED.name,
-			allowed_client_ids = EXCLUDED.allowed_client_ids,
-			enabled = EXCLUDED.enabled,
-			version = EXCLUDED.version + 1
-		WHERE backoffice.scopes.version = EXCLUDED.version
+		ON CONFLICT (id) DO NOTHING
+	`
+	return r.postgres.Insert(ctx, query,
+		p.Id, p.Name, p.ProtectedResourceId, p.SubscriptionId, p.AllowedClientIds, p.IsSystem, p.Enabled, authorId, authorRole, p.Version)
+}
+
+func (r *PostgresScopeRepository) Save(ctx context.Context, scope *scopes.Scope) error {
+	p := scope.ToPrimitives()
+	query := `
+		UPDATE backoffice.scopes
+		SET name = $4, allowed_client_ids = $5, enabled = $6, version = version + 1
+		WHERE id = $1 AND subscription_id = $2 AND protected_resource_id = $3
+			AND version = $7 AND deleted_at IS NULL
 	`
 	tag, err := r.postgres.SaveWithResult(ctx, query,
-		p.Id, p.Name, p.ProtectedResourceId, p.SubscriptionId, p.AllowedClientIds, p.IsSystem, p.Enabled, authorId, authorRole, p.Version)
+		p.Id, p.SubscriptionId, p.ProtectedResourceId, p.Name, p.AllowedClientIds, p.Enabled, p.Version)
 	if err != nil {
 		return fmt.Errorf("error saving scope: %w", err)
 	}

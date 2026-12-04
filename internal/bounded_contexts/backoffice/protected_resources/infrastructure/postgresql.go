@@ -25,22 +25,27 @@ func NewPostgresProtectedResourceRepository(db *pgxpool.Pool) *PostgresProtected
 	}
 }
 
-func (r *PostgresProtectedResourceRepository) Save(ctx context.Context, pr *protected_resources.ProtectedResource) error {
+func (r *PostgresProtectedResourceRepository) Insert(ctx context.Context, pr *protected_resources.ProtectedResource) error {
 	p := pr.ToPrimitives()
 	authorId, authorRole := authorPrimitives(ctx)
 	query := `
 		INSERT INTO backoffice.protected_resources (id, name, subscription_id, is_system, enabled, scope_ids, author_id, author_role, version, url)
 		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
-		ON CONFLICT (id) DO UPDATE SET
-			name = EXCLUDED.name,
-			url = EXCLUDED.url,
-			enabled = EXCLUDED.enabled,
-			scope_ids = EXCLUDED.scope_ids,
-			version = EXCLUDED.version + 1
-		WHERE backoffice.protected_resources.version = EXCLUDED.version
+		ON CONFLICT (id) DO NOTHING
+	`
+	return r.postgres.Insert(ctx, query,
+		p.Id, p.Name, p.SubscriptionId, p.IsSystem, p.Enabled, p.ScopeIds, authorId, authorRole, p.Version, p.URL)
+}
+
+func (r *PostgresProtectedResourceRepository) Save(ctx context.Context, pr *protected_resources.ProtectedResource) error {
+	p := pr.ToPrimitives()
+	query := `
+		UPDATE backoffice.protected_resources
+		SET name = $3, url = $4, enabled = $5, scope_ids = $6, version = version + 1
+		WHERE id = $1 AND subscription_id = $2 AND version = $7 AND deleted_at IS NULL
 	`
 	tag, err := r.postgres.SaveWithResult(ctx, query,
-		p.Id, p.Name, p.SubscriptionId, p.IsSystem, p.Enabled, p.ScopeIds, authorId, authorRole, p.Version, p.URL)
+		p.Id, p.SubscriptionId, p.Name, p.URL, p.Enabled, p.ScopeIds, p.Version)
 	if err != nil {
 		return fmt.Errorf("error saving protected resource: %w", err)
 	}

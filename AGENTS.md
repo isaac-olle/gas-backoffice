@@ -154,8 +154,9 @@ v2/tests/{unit,integration}/, v2/tests/support.py
   3. **check:** authorization (`authorizer.Check(aggregate, cmd.author)`) and cross-aggregate invariants
      (`scope.EnsureClientSubscription(...)`, duplicate-name checkers).
   4. **set:** call the aggregate's behavior method (or `NewXxx` on create).
-  5. **publish:** `repository.Save(ctx, aggregate)`, map `ErrConcurrentModification` to a `ConflictError`,
-     then `eventBus.Publish(ctx, aggregate.PullDomainEvents())`.
+  5. **publish:** use `repository.Insert(ctx, aggregate)` for a new ID and
+     `repository.Save(ctx, aggregate)` for changes to a loaded aggregate. Map `ErrAlreadyExists` and
+     `ErrConcurrentModification` to a `ConflictError`, then publish domain events only after persistence succeeds.
 - Services never construct their dependencies; everything comes through the constructor and is wired in the
   composition root.
 - A service depends only on contracts owned by its module. It never calls another module's infrastructure
@@ -212,13 +213,19 @@ v2/tests/{unit,integration}/, v2/tests/support.py
 
 ## 10. Repositories
 
-- The port lives in `contracts.go` and embeds the generic repository:
-  `persistance.Repository[*Scope, ids.ScopeId]` (`Save`, `SearchById`, `Matching(criteria)`,
+- A standard aggregate CRUD port lives in `contracts.go` and embeds the generic repository
+  `persistance.Repository[*Scope, ids.ScopeId]` (`Save`, `Insert`, `SearchById`, `Matching(criteria)`,
   `SoftDelete`, `HardDelete`), plus specific finders (`FindByAllowedClientId`).
-- `Save` is an upsert. Aggregates with a real load → change → save cycle carry `version` and use optimistic
-  concurrency: `ON CONFLICT (id) DO UPDATE ... version = EXCLUDED.version + 1 WHERE table.version =
-  EXCLUDED.version`; zero rows affected returns the sentinel `persistance.ErrConcurrentModification`. Do not
-  add OCC where nothing loads and saves the same aggregate concurrently; write down why.
+- Every implementation of the generic repository provides `Insert`. PostgreSQL performs creation
+  atomically using the primary key and `INSERT ... ON CONFLICT (id) DO NOTHING`. Zero rows affected returns
+  `persistance.ErrAlreadyExists`, including for soft-deleted IDs. Publish creation events only after an insert
+  succeeds. See [ADR-001](docs/adr/0001-make-aggregate-creation-atomic.md).
+- Aggregates with a real load → change → save cycle carry `version` and use optimistic concurrency. For
+  clients, scopes and protected resources, `Save` updates the existing active row and checks its ownership
+  and expected version in the same SQL statement. A successful write increments the version. Zero rows
+  affected returns `persistance.ErrConcurrentModification`. The user repository checks the version on the
+  update branch of its existing upsert. Add optimistic concurrency when a repository has competing
+  read → modify → write operations. See [ADR-002](docs/adr/0002-guard-updates-with-optimistic-concurrency.md).
 - Reads map rows to `XxxPrimitives` and call `FromPrimitives`. Soft delete sets `deleted_at`; every read
   filters `deleted_at IS NULL`.
 - `criteria.Criteria{Filters: ...}` expresses filters; `ToPostgresql` validates field names.

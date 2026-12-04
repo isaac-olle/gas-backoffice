@@ -4,7 +4,6 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"io"
 	"net/http"
 	"net/url"
 	"strings"
@@ -59,20 +58,7 @@ func (c *HttpTokenEndpointClient) ExchangeCode(ctx context.Context, code, codeVe
 	defer func() { _ = resp.Body.Close() }()
 
 	if resp.StatusCode != http.StatusOK {
-		body, err := io.ReadAll(resp.Body)
-		if err != nil {
-			return auth.TokenExchangeResult{}, fmt.Errorf(
-				"token endpoint returned %d: failed to read error response: %w",
-				resp.StatusCode,
-				err,
-			)
-		}
-
-		return auth.TokenExchangeResult{}, fmt.Errorf(
-			"token endpoint returned %d: %s",
-			resp.StatusCode,
-			string(body),
-		)
+		return auth.TokenExchangeResult{}, fmt.Errorf("token endpoint returned %d", resp.StatusCode)
 	}
 
 	var body struct {

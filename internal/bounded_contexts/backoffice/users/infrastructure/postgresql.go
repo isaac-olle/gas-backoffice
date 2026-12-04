@@ -27,14 +27,23 @@ func NewPostgresUserRepository(db *pgxpool.Pool) *PostgresUserRepository {
 	}
 }
 
+const insertUser = `
+		INSERT INTO backoffice.users (id, name, email, system_role, is_system, version, subscription_ids, memberships, author_id, author_role)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
+	`
+
+func (r *PostgresUserRepository) Insert(ctx context.Context, user *users.User) error {
+	args, err := userWriteArgs(ctx, user)
+	if err != nil {
+		return err
+	}
+	return r.postgres.Insert(ctx, insertUser+" ON CONFLICT (id) DO NOTHING", args...)
+}
+
 // Save upserts the shared backoffice.users row. User provenance is stored in
 // users.author_id and users.author_role.
 func (r *PostgresUserRepository) Save(ctx context.Context, user *users.User) error {
-	p := user.ToPrimitives()
-	authorId, authorRole := authorPrimitives(ctx)
-	userQuery := `
-		INSERT INTO backoffice.users (id, name, email, system_role, is_system, version, subscription_ids, memberships, author_id, author_role)
-		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
+	userQuery := insertUser + `
 		ON CONFLICT (id) DO UPDATE SET
 			name = EXCLUDED.name,
 			email = EXCLUDED.email,
@@ -43,12 +52,12 @@ func (r *PostgresUserRepository) Save(ctx context.Context, user *users.User) err
 			version = EXCLUDED.version + 1
 		WHERE backoffice.users.version = EXCLUDED.version
 	`
-	memberships, err := json.Marshal(p.Memberships)
+	args, err := userWriteArgs(ctx, user)
 	if err != nil {
-		return fmt.Errorf("marshal user memberships: %w", err)
+		return err
 	}
 	return r.postgres.WithTx(ctx, func(tx pgx.Tx) error {
-		tag, err := tx.Exec(ctx, userQuery, p.Id, p.Name, p.Email, p.SystemRole, p.IsSystem, p.Version, p.SubscriptionIds, memberships, authorId, authorRole)
+		tag, err := tx.Exec(ctx, userQuery, args...)
 		if err != nil {
 			return fmt.Errorf("error saving user: %w", err)
 		}
@@ -57,6 +66,16 @@ func (r *PostgresUserRepository) Save(ctx context.Context, user *users.User) err
 		}
 		return nil
 	})
+}
+
+func userWriteArgs(ctx context.Context, user *users.User) ([]any, error) {
+	p := user.ToPrimitives()
+	authorId, authorRole := authorPrimitives(ctx)
+	memberships, err := json.Marshal(p.Memberships)
+	if err != nil {
+		return nil, fmt.Errorf("marshal user memberships: %w", err)
+	}
+	return []any{p.Id, p.Name, p.Email, p.SystemRole, p.IsSystem, p.Version, p.SubscriptionIds, memberships, authorId, authorRole}, nil
 }
 
 func authorPrimitives(ctx context.Context) (string, string) {

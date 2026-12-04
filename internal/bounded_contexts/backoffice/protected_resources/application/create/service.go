@@ -2,11 +2,13 @@ package create
 
 import (
 	"context"
+	"errors"
 
 	"github.com/isaac-olle/gas-backoffice/internal/bounded_contexts/backoffice/protected_resources"
 	prDomainServices "github.com/isaac-olle/gas-backoffice/internal/bounded_contexts/backoffice/protected_resources/domain_services"
 	"github.com/isaac-olle/gas-backoffice/internal/shared/app_errors"
 	"github.com/isaac-olle/gas-backoffice/internal/shared/buses/event"
+	"github.com/isaac-olle/gas-backoffice/internal/shared/persistance"
 )
 
 type Service struct {
@@ -30,7 +32,11 @@ func (s *Service) Create(ctx context.Context, cmd *Command) error {
 		return app_errors.AddTrace(err)
 	}
 
-	if err = s.repository.Save(ctx, pr); err != nil {
+	if err = s.repository.Insert(ctx, pr); err != nil {
+		if errors.Is(err, persistance.ErrAlreadyExists) {
+			return app_errors.ConflictError(protected_resources.ErrProtectedResourceNotSaved).
+				WithDescription("id already exists")
+		}
 		return app_errors.InternalError(protected_resources.ErrProtectedResourceNotSaved).
 			WithDescription("failed to save protected resource").WithCause(err, false)
 	}

@@ -4,6 +4,8 @@ import (
 	"context"
 	"fmt"
 
+	"github.com/isaac-olle/gas-backoffice/internal/shared/persistance"
+
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -44,6 +46,18 @@ func (r *PostgresRepository[T]) QueryRow(ctx context.Context, query string, args
 func (r *PostgresRepository[T]) Save(ctx context.Context, query string, args ...any) error {
 	_, err := r.querier(ctx).Exec(ctx, query, args...)
 	return err
+}
+
+// Insert expects an INSERT with ON CONFLICT (id) DO NOTHING.
+func (r *PostgresRepository[T]) Insert(ctx context.Context, query string, args ...any) error {
+	tag, err := r.Exec(ctx, query, args...)
+	if err != nil {
+		return err
+	}
+	if tag.RowsAffected() == 0 {
+		return persistance.ErrAlreadyExists
+	}
+	return nil
 }
 
 // SaveWithResult behaves like Save but also returns the driver's CommandTag,

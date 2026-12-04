@@ -13,6 +13,7 @@ import (
 	"github.com/isaac-olle/gas-backoffice/internal/bounded_contexts/backoffice/protected_resources/infrastructure"
 	"github.com/isaac-olle/gas-backoffice/internal/shared/domain/criteria"
 	"github.com/isaac-olle/gas-backoffice/internal/shared/domain/vo/ids"
+	"github.com/isaac-olle/gas-backoffice/internal/shared/persistance"
 	"github.com/isaac-olle/gas-backoffice/test/integrationtest"
 )
 
@@ -30,8 +31,11 @@ func TestIntegrationPostgresProtectedResourceRepository(t *testing.T) {
 	resource, err := protected_resources.NewProtectedResourceWithURL(id, "Integration Resource", protected_resources.NewOwnership(subscriptionID), false, "https://api.example.com")
 	require.NoError(t, err)
 	scopeID := ids.NewScopeId()
+	require.NoError(t, repo.Insert(ctx, resource))
+	require.ErrorIs(t, repo.Insert(ctx, resource), persistance.ErrAlreadyExists)
 	resource.AddScopeId(scopeID)
 	require.NoError(t, repo.Save(ctx, resource))
+	require.ErrorIs(t, repo.Save(ctx, resource), persistance.ErrConcurrentModification)
 
 	loaded, err := repo.SearchById(ctx, id)
 	require.NoError(t, err)

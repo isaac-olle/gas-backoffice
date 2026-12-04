@@ -18,6 +18,10 @@ type userFinderRepository struct {
 	err  error
 }
 
+func (r *userFinderRepository) Insert(context.Context, *users.User) error {
+	panic("unexpected Insert call")
+}
+
 func (r *userFinderRepository) Save(context.Context, *users.User) error { return nil }
 func (r *userFinderRepository) SearchById(context.Context, ids.UserId) (*users.User, error) {
 	return r.user, r.err

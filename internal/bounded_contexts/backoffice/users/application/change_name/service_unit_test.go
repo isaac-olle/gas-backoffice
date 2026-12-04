@@ -21,6 +21,10 @@ type changeNameRepository struct {
 	saves            int
 }
 
+func (r *changeNameRepository) Insert(context.Context, *users.User) error {
+	panic("unexpected Insert call")
+}
+
 func (r *changeNameRepository) Save(context.Context, *users.User) error { r.saves++; return r.saveErr }
 func (r *changeNameRepository) SearchById(context.Context, ids.UserId) (*users.User, error) {
 	return r.user, r.findErr

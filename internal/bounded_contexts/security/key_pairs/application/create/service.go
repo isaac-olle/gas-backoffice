@@ -2,8 +2,10 @@ package create
 
 import (
 	"context"
+	"errors"
 	"github.com/isaac-olle/gas-backoffice/internal/shared/app_errors"
 	"github.com/isaac-olle/gas-backoffice/internal/shared/buses/event"
+	"github.com/isaac-olle/gas-backoffice/internal/shared/persistance"
 
 	"github.com/isaac-olle/gas-backoffice/internal/bounded_contexts/security/key_pairs"
 )
@@ -37,7 +39,11 @@ func (s *Service) Create(ctx context.Context, cmd *Command) error {
 
 	}
 
-	if err = s.repository.Save(ctx, keyPair); err != nil {
+	if err = s.repository.Insert(ctx, keyPair); err != nil {
+		if errors.Is(err, persistance.ErrAlreadyExists) {
+			return app_errors.ConflictError(key_pairs.ErrKeyPairNotSaved).
+				WithDescription("id already exists")
+		}
 		return app_errors.InternalError(key_pairs.ErrKeyPairNotSaved).
 			WithDescription("failed to save key pair").WithCause(
 

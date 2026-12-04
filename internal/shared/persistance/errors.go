@@ -2,6 +2,9 @@ package persistance
 
 import "errors"
 
+// ErrAlreadyExists is returned when an insert conflicts with an existing id.
+var ErrAlreadyExists = errors.New("persistance: id already exists")
+
 // ErrConcurrentModification is returned by a Repository.Save implementation
 // when an optimistic-concurrency check (a version column) detects that the
 // aggregate was modified by another writer since it was loaded. Infrastructure

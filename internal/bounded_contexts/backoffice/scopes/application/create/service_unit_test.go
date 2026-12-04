@@ -42,7 +42,7 @@ func TestCreate(t *testing.T) {
 
 		var saved *scopes.Scope
 		scopeRepo.EXPECT().
-			Save(mock.Anything, mock.MatchedBy(func(s *scopes.Scope) bool {
+			Insert(mock.Anything, mock.MatchedBy(func(s *scopes.Scope) bool {
 				saved = s
 				return true
 			})).Return(nil)
@@ -79,7 +79,7 @@ func TestCreate(t *testing.T) {
 			setupScope: func(scopeRepo *scopemocks.MockRepository) {
 				scopeRepo.EXPECT().Matching(mock.Anything, mock.Anything).Return(nil, nil)
 				scopeRepo.EXPECT().
-					Save(mock.Anything, mock.AnythingOfType("*scopes.Scope")).
+					Insert(mock.Anything, mock.AnythingOfType("*scopes.Scope")).
 					Return(fmt.Errorf("db error"))
 			},
 			wantCode: scopes.ErrScopeNotSaved,

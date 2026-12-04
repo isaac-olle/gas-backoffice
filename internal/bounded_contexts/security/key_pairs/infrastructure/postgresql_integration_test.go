@@ -13,6 +13,7 @@ import (
 	"github.com/isaac-olle/gas-backoffice/internal/bounded_contexts/security/key_pairs"
 	"github.com/isaac-olle/gas-backoffice/internal/bounded_contexts/security/key_pairs/infrastructure"
 	"github.com/isaac-olle/gas-backoffice/internal/shared/domain/vo/ids"
+	"github.com/isaac-olle/gas-backoffice/internal/shared/persistance"
 	"github.com/isaac-olle/gas-backoffice/test/integrationtest"
 )
 
@@ -44,7 +45,8 @@ func TestIntegrationPostgresKeyPairRepository(t *testing.T) {
 	require.NoError(t, err)
 	repo := infrastructure.NewPostgresKeyPairRepository(pool, integrationEncrypter{})
 	t.Cleanup(func() { _ = repo.HardDelete(ctx, keyID) })
-	require.NoError(t, repo.Save(ctx, keyPair))
+	require.NoError(t, repo.Insert(ctx, keyPair))
+	require.ErrorIs(t, repo.Insert(ctx, keyPair), persistance.ErrAlreadyExists)
 
 	byID, err := repo.SearchById(ctx, keyID)
 	require.NoError(t, err)

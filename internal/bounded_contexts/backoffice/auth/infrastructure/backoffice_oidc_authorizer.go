@@ -2,19 +2,17 @@ package infrastructure
 
 import (
 	"context"
+	"errors"
 	"fmt"
-	"github.com/isaac-olle/gas-backoffice/internal/bounded_contexts/backoffice/auth/infrastructure/helpers/oidc"
-	"io"
 	"net/http"
+	"net/url"
 	"time"
 
 	"github.com/isaac-olle/gas-backoffice/internal/bounded_contexts/backoffice/auth"
+	"github.com/isaac-olle/gas-backoffice/internal/bounded_contexts/backoffice/auth/infrastructure/helpers/oidc"
 )
 
-const (
-	authorizeTimeout  = 10 * time.Second
-	maxErrorBodyBytes = 4096
-)
+const authorizeTimeout = 10 * time.Second
 
 var _ auth.IdpConnector = (auth.IdpConnector)(nil)
 
@@ -70,13 +68,17 @@ func (a *OidcAuthorizer) Connect(
 
 	resp, err := a.client.Do(req)
 	if err != nil {
+		var requestErr *url.Error
+		if errors.As(err, &requestErr) {
+			// The outer error contains the authorization URL, including state.
+			err = requestErr.Err
+		}
 		return "", fmt.Errorf("oidc: call authorize endpoint: %w", err)
 	}
 	defer func() { _ = resp.Body.Close() }()
 
 	if resp.StatusCode < http.StatusMultipleChoices || resp.StatusCode >= http.StatusBadRequest {
-		body, _ := io.ReadAll(io.LimitReader(resp.Body, maxErrorBodyBytes))
-		return "", fmt.Errorf("oidc: authorize endpoint returned %d: %s", resp.StatusCode, body)
+		return "", fmt.Errorf("oidc: authorize endpoint returned %d", resp.StatusCode)
 	}
 
 	location := resp.Header.Get("Location")

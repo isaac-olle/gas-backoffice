@@ -34,7 +34,7 @@ func TestCreate(t *testing.T) {
 			Matching(mock.Anything, mock.Anything).
 			Return(nil, nil)
 		repo.EXPECT().
-			Save(mock.Anything, mock.MatchedBy(func(pr *protected_resources.ProtectedResource) bool {
+			Insert(mock.Anything, mock.MatchedBy(func(pr *protected_resources.ProtectedResource) bool {
 				saved = pr
 				return true
 			})).
@@ -98,7 +98,7 @@ func TestCreate(t *testing.T) {
 					Matching(mock.Anything, mock.Anything).
 					Return(nil, nil)
 				repo.EXPECT().
-					Save(mock.Anything, mock.AnythingOfType("*protected_resources.ProtectedResource")).
+					Insert(mock.Anything, mock.AnythingOfType("*protected_resources.ProtectedResource")).
 					Return(fmt.Errorf("db error"))
 			},
 			wantCode: protected_resources.ErrProtectedResourceNotSaved,

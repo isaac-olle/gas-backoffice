@@ -58,9 +58,9 @@ func TestCreateKeyPairOnProtectedResourceCreated(t *testing.T) {
 			var savedKP *key_pairs.KeyPair
 			repo := kpmocks.NewMockRepository(t)
 			if tc.repoSaveErr != nil {
-				repo.EXPECT().Save(mock.Anything, mock.Anything).Return(tc.repoSaveErr)
+				repo.EXPECT().Insert(mock.Anything, mock.Anything).Return(tc.repoSaveErr)
 			} else {
-				repo.EXPECT().Save(mock.Anything, mock.Anything).Run(func(_ context.Context, kp *key_pairs.KeyPair) {
+				repo.EXPECT().Insert(mock.Anything, mock.Anything).Run(func(_ context.Context, kp *key_pairs.KeyPair) {
 					savedKP = kp
 				}).Return(nil)
 			}

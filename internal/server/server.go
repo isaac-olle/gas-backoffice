@@ -17,6 +17,8 @@ import (
 	"github.com/isaac-olle/gas-backoffice/internal/server/middlewares"
 )
 
+const maxRequestBodyBytes = 1 << 20
+
 type Server struct {
 	httpAddr   string
 	engine     *gin.Engine
@@ -39,10 +41,10 @@ func New(
 	providers ...RouteProvider,
 ) (context.Context, Server) {
 	router := gin.New()
-	router.Use(gin.RecoveryWithWriter(os.Stderr))
+	router.Use(middlewares.NewGinLogger(os.Stdout))
+	router.Use(gin.RecoveryWithWriter(nil))
 	router.Use(middlewares.CORS(allowedOrigins))
-	router.Use(middlewares.NewGinLogger())
-	router.Use(middlewares.BodyLogger())
+	router.Use(middlewares.LimitRequestBody(maxRequestBodyBytes))
 	router.GET("/health", func(c *gin.Context) { c.Status(http.StatusOK) })
 
 	srv := Server{

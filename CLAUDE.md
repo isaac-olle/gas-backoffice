@@ -120,6 +120,8 @@ El endpoint `POST /oidc/token` s'implementarà quan s'abordi el BC `protocol` (r
 **Motivació:** Les assertion keys serveixen per verificar JWTs signats pel client/admin; cal guardar la clau pública per fer la verificació sense dependre del key pair intern.
 
 ### 2026-10-08 — Concurrència optimista (OCC) només on hi ha un cicle carrega-muta-desa real
+> The upsert details for clients, scopes and protected resources are superseded by [ADR-002](docs/adr/0002-guard-updates-with-optimistic-concurrency.md). [ADR-001](docs/adr/0001-make-aggregate-creation-atomic.md) records the separate creation contract.
+
 Per evitar *lost updates* (un `Save()` que sobreescriu amb una foto en memòria desactualitzada el que un altre escriptor ja havia guardat), els agregats `Client`, `Scope`, `ProtectedResource` i `User` (BC `backoffice`) tenen un camp `version int`:
 - Columna `version INTEGER NOT NULL DEFAULT 1` a la taula corresponent.
 - El `Save()` del repositori fa `INSERT ... ON CONFLICT (id) DO UPDATE SET ..., version = EXCLUDED.version + 1 WHERE <table>.version = EXCLUDED.version`, via `PostgresRepository[T].SaveWithResult` (mètode genèric, afegit sense tocar `Save`/`Delete` existents).

@@ -19,6 +19,7 @@ import (
 	"github.com/isaac-olle/gas-backoffice/internal/bounded_contexts/security/client_assertion_keys/infrastructure"
 	keyPairInfrastructure "github.com/isaac-olle/gas-backoffice/internal/bounded_contexts/security/key_pairs/infrastructure"
 	"github.com/isaac-olle/gas-backoffice/internal/shared/domain/vo/ids"
+	"github.com/isaac-olle/gas-backoffice/internal/shared/persistance"
 	"github.com/isaac-olle/gas-backoffice/test/integrationtest"
 )
 
@@ -47,7 +48,8 @@ func TestIntegrationPostgresClientAssertionKeyRepository(t *testing.T) {
 
 	key, err := client_assertion_keys.NewClientAssertionKeyForSubscription(keyID, clientID, subscriptionID, "RS256", integrationPublicKey)
 	require.NoError(t, err)
-	require.NoError(t, repo.Save(ctx, key))
+	require.NoError(t, repo.Insert(ctx, key))
+	require.ErrorIs(t, repo.Insert(ctx, key), persistance.ErrAlreadyExists)
 
 	byID, err := repo.SearchById(ctx, keyID)
 	require.NoError(t, err)
@@ -81,7 +83,7 @@ func TestIntegrationJwtAssertionVerifierWithPostgresKeyRepository(t *testing.T) 
 	require.NoError(t, err)
 	repo := infrastructure.NewPostgresClientAssertionKeyRepository(pool)
 	t.Cleanup(func() { _ = repo.HardDelete(ctx, keyID) })
-	require.NoError(t, repo.Save(ctx, key))
+	require.NoError(t, repo.Insert(ctx, key))
 
 	block, _ := pem.Decode([]byte(privatePEM))
 	require.NotNil(t, block)

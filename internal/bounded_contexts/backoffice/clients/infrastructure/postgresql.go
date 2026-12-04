@@ -25,27 +25,31 @@ func NewPostgresClientRepository(db *pgxpool.Pool) *PostgresClientRepository {
 	}
 }
 
-func (r *PostgresClientRepository) Save(ctx context.Context, client *clients.Client) error {
+func (r *PostgresClientRepository) Insert(ctx context.Context, client *clients.Client) error {
 	p := client.ToPrimitives()
 	authorId, authorRole := authorPrimitives(ctx)
 	query := `
 		INSERT INTO backoffice.clients (id, name, subscription_id, enabled, public, allowed_grant_types, redirect_uris, assertion_key_ids, secret_ids, allowed_scopes, author_id, author_role, version)
 		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)
-		ON CONFLICT (id) DO UPDATE SET
-			name = EXCLUDED.name,
-			enabled = EXCLUDED.enabled,
-			public = EXCLUDED.public,
-			allowed_grant_types = EXCLUDED.allowed_grant_types,
-			redirect_uris = EXCLUDED.redirect_uris,
-			assertion_key_ids = EXCLUDED.assertion_key_ids,
-			secret_ids = EXCLUDED.secret_ids,
-			allowed_scopes = EXCLUDED.allowed_scopes,
-			version = EXCLUDED.version + 1
-		WHERE backoffice.clients.version = EXCLUDED.version
+		ON CONFLICT (id) DO NOTHING
 	`
-	tag, err := r.postgres.SaveWithResult(ctx, query,
+	return r.postgres.Insert(ctx, query,
 		p.Id, p.Name, p.SubscriptionId, p.Enabled, p.Public, p.AllowedGrantTypes,
 		p.RedirectUris, p.AssertionKeyIds, p.SecretIds, p.AllowedScopes, authorId, authorRole, p.Version)
+}
+
+func (r *PostgresClientRepository) Save(ctx context.Context, client *clients.Client) error {
+	p := client.ToPrimitives()
+	query := `
+		UPDATE backoffice.clients
+		SET name = $3, enabled = $4, public = $5, allowed_grant_types = $6,
+			redirect_uris = $7, assertion_key_ids = $8, secret_ids = $9, allowed_scopes = $10,
+			version = version + 1
+		WHERE id = $1 AND subscription_id = $2 AND version = $11 AND deleted_at IS NULL
+	`
+	tag, err := r.postgres.SaveWithResult(ctx, query,
+		p.Id, p.SubscriptionId, p.Name, p.Enabled, p.Public, p.AllowedGrantTypes,
+		p.RedirectUris, p.AssertionKeyIds, p.SecretIds, p.AllowedScopes, p.Version)
 	if err != nil {
 		return fmt.Errorf("error saving client: %w", err)
 	}

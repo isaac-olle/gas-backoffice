@@ -28,7 +28,7 @@ func TestIntegrationHttpTokenEndpointClientExchangeCode(t *testing.T) {
 	}{
 		{name: "forwards request id and authorization code form", status: http.StatusOK, body: `{"id_token":"invalid.jwt"}`, requestID: "request-123", wantRequestID: "request-123", wantError: "verify id_token"},
 		{name: "omits request id when absent", status: http.StatusOK, body: `{"id_token":"invalid.jwt"}`, wantError: "verify id_token"},
-		{name: "reports non-success response", status: http.StatusBadRequest, body: `{"error":"invalid_grant"}`, wantError: "invalid_grant"},
+		{name: "reports only the status of an upstream error", status: http.StatusBadRequest, body: `{"error":"invalid_grant"}`, wantError: "token endpoint returned 400"},
 		{name: "reports malformed response json", status: http.StatusOK, body: `{`, wantError: "decode token response"},
 	}
 	for _, tt := range tests {

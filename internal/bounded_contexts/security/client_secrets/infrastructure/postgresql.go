@@ -26,15 +26,18 @@ func NewPostgresClientSecretRepository(db *pgxpool.Pool) *PostgresClientSecretRe
 }
 
 func (r *PostgresClientSecretRepository) Save(ctx context.Context, cs *client_secrets.ClientSecret) error {
+	return r.Insert(ctx, cs)
+}
+
+func (r *PostgresClientSecretRepository) Insert(ctx context.Context, cs *client_secrets.ClientSecret) error {
 	p := cs.ToPrimitives()
 	authorId, authorRole := authorPrimitives(ctx)
 	query := `
 		INSERT INTO security.client_secrets (id, client_id, subscription_id, secret_hash, author_id, author_role)
 		VALUES ($1, $2, $3, $4, $5, $6)
-		ON CONFLICT (id) DO UPDATE SET
-			secret_hash = EXCLUDED.secret_hash
+		ON CONFLICT (id) DO NOTHING
 	`
-	return r.postgres.Save(ctx, query, p.Id, p.ClientId, p.SubscriptionId, p.SecretHash, authorId, authorRole)
+	return r.postgres.Insert(ctx, query, p.Id, p.ClientId, p.SubscriptionId, p.SecretHash, authorId, authorRole)
 }
 
 func (r *PostgresClientSecretRepository) SearchById(ctx context.Context, id ids2.ClientSecretId) (*client_secrets.ClientSecret, error) {

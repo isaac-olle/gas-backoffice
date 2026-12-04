@@ -66,7 +66,7 @@ func TestCreateClientAssertionKeyService_HappyPath(t *testing.T) {
 
 	var savedCAK *client_assertion_keys.ClientAssertionKey
 	repo := cakmocks.NewMockClientAssertionKeyRepository(t)
-	repo.EXPECT().Save(mock.Anything, mock.Anything).Run(func(_ context.Context, cak *client_assertion_keys.ClientAssertionKey) {
+	repo.EXPECT().Insert(mock.Anything, mock.Anything).Run(func(_ context.Context, cak *client_assertion_keys.ClientAssertionKey) {
 		savedCAK = cak
 	}).Return(nil)
 
@@ -133,7 +133,7 @@ func TestCreateClientAssertionKeyService_ErrorCases(t *testing.T) {
 			author:    func(t *testing.T) *vo.UserAuthor { return authorFor(t, subscriptionId) },
 			publicKey: validPubKeyHex,
 			setupRepo: func(repo *cakmocks.MockClientAssertionKeyRepository) {
-				repo.EXPECT().Save(mock.Anything, mock.Anything).Return(errors.New("db error"))
+				repo.EXPECT().Insert(mock.Anything, mock.Anything).Return(errors.New("db error"))
 			},
 			wantErrCode: client_assertion_keys.ErrClientAssertionKeyNotSaved,
 		},

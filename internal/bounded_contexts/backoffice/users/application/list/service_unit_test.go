@@ -17,6 +17,10 @@ type listUsersRepository struct {
 	query  criteria.Criteria
 }
 
+func (r *listUsersRepository) Insert(context.Context, *users.User) error {
+	panic("unexpected Insert call")
+}
+
 func (r *listUsersRepository) Save(context.Context, *users.User) error { return nil }
 func (r *listUsersRepository) SearchById(context.Context, ids.UserId) (*users.User, error) {
 	return nil, nil

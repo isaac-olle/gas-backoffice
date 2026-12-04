@@ -7,6 +7,7 @@ import (
 	"github.com/isaac-olle/gas-backoffice/internal/shared/buses/event"
 	eventmocks "github.com/isaac-olle/gas-backoffice/internal/shared/buses/event/mocks"
 	backofficeEvents "github.com/isaac-olle/gas-backoffice/internal/shared/events/backoffice"
+	"github.com/isaac-olle/gas-backoffice/internal/shared/persistance"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -30,7 +31,7 @@ func TestCreate(t *testing.T) {
 		var saved *clients.Client
 		repo.EXPECT().Matching(mock.Anything, mock.Anything).Return(nil, nil)
 		repo.EXPECT().
-			Save(mock.Anything, mock.MatchedBy(func(c *clients.Client) bool {
+			Insert(mock.Anything, mock.MatchedBy(func(c *clients.Client) bool {
 				saved = c
 				return true
 			})).
@@ -46,10 +47,23 @@ func TestCreate(t *testing.T) {
 		assert.Equal(t, "my-client", p.Name)
 	})
 
+	t.Run("returns a conflict without publishing when the id already exists", func(t *testing.T) {
+		t.Parallel()
+		repo, bus := newMocks(t)
+		repo.EXPECT().Matching(mock.Anything, mock.Anything).Return(nil, nil)
+		repo.EXPECT().Insert(mock.Anything, mock.Anything).Return(persistance.ErrAlreadyExists)
+
+		err := newService(t, repo, bus).Create(context.Background(), aCommand(t))
+		var appErr *app_errors.AppError
+		require.ErrorAs(t, err, &appErr)
+		assert.Equal(t, app_errors.ConflictErrorType, appErr.Type)
+		bus.AssertNotCalled(t, "Publish", mock.Anything, mock.Anything)
+	})
+
 	errCases := []struct {
 		desc      string
 		cmd       func(t *testing.T) *create.Command
-		setupRepo func(repo *clientmocks.MockRepository) // nil = Save no s'hauria de cridar
+		setupRepo func(repo *clientmocks.MockRepository)
 		wantCode  app_errors.ErrorCode
 	}{
 		{
@@ -88,7 +102,7 @@ func TestCreate(t *testing.T) {
 			setupRepo: func(repo *clientmocks.MockRepository) {
 				repo.EXPECT().Matching(mock.Anything, mock.Anything).Return(nil, nil)
 				repo.EXPECT().
-					Save(mock.Anything, mock.AnythingOfType("*clients.Client")).
+					Insert(mock.Anything, mock.AnythingOfType("*clients.Client")).
 					Return(fmt.Errorf("db error"))
 			},
 			wantCode: clients.ErrClientNotSaved,

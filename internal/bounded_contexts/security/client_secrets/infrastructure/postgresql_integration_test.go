@@ -12,6 +12,7 @@ import (
 	"github.com/isaac-olle/gas-backoffice/internal/bounded_contexts/security/client_secrets"
 	"github.com/isaac-olle/gas-backoffice/internal/bounded_contexts/security/client_secrets/infrastructure"
 	"github.com/isaac-olle/gas-backoffice/internal/shared/domain/vo/ids"
+	"github.com/isaac-olle/gas-backoffice/internal/shared/persistance"
 	"github.com/isaac-olle/gas-backoffice/test/integrationtest"
 )
 
@@ -29,7 +30,8 @@ func TestIntegrationPostgresClientSecretRepository(t *testing.T) {
 
 	secret, err := client_secrets.NewClientSecretForSubscription(secretID, clientID, subscriptionID, "secret-value", infrastructure.NewArgon2SecretHasher())
 	require.NoError(t, err)
-	require.NoError(t, repo.Save(ctx, secret))
+	require.NoError(t, repo.Insert(ctx, secret))
+	require.ErrorIs(t, repo.Insert(ctx, secret), persistance.ErrAlreadyExists)
 
 	byID, err := repo.SearchById(ctx, secretID)
 	require.NoError(t, err)

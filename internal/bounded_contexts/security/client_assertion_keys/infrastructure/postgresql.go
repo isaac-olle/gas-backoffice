@@ -25,16 +25,18 @@ func NewPostgresClientAssertionKeyRepository(db *pgxpool.Pool) *PostgresClientAs
 }
 
 func (r *PostgresClientAssertionKeyRepository) Save(ctx context.Context, cak *client_assertion_keys.ClientAssertionKey) error {
+	return r.Insert(ctx, cak)
+}
+
+func (r *PostgresClientAssertionKeyRepository) Insert(ctx context.Context, cak *client_assertion_keys.ClientAssertionKey) error {
 	p := cak.ToPrimitives()
 	authorId, authorRole := authorPrimitives(ctx)
 	query := `
 		INSERT INTO security.client_assertion_keys (id, client_id, subscription_id, algorithm, public_key, author_id, author_role)
 		VALUES ($1, $2, $3, $4, $5, $6, $7)
-		ON CONFLICT (id) DO UPDATE SET
-			algorithm = EXCLUDED.algorithm,
-			public_key = EXCLUDED.public_key
+		ON CONFLICT (id) DO NOTHING
 	`
-	return r.postgres.Save(ctx, query, p.Id, p.ClientId, p.SubscriptionId, p.Algorithm, p.PublicKey, authorId, authorRole)
+	return r.postgres.Insert(ctx, query, p.Id, p.ClientId, p.SubscriptionId, p.Algorithm, p.PublicKey, authorId, authorRole)
 }
 
 func (r *PostgresClientAssertionKeyRepository) SearchById(ctx context.Context, id ids2.ClientAssertionKeyId) (*client_assertion_keys.ClientAssertionKey, error) {

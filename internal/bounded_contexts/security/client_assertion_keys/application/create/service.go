@@ -2,11 +2,13 @@ package create
 
 import (
 	"context"
+	"errors"
 	"github.com/isaac-olle/gas-backoffice/internal/bounded_contexts/security/_shared/client_projection"
 	"github.com/isaac-olle/gas-backoffice/internal/shared/app_errors"
 	"github.com/isaac-olle/gas-backoffice/internal/shared/buses/event"
 	"github.com/isaac-olle/gas-backoffice/internal/shared/domain/vo/ids"
 	sharedDomainServices "github.com/isaac-olle/gas-backoffice/internal/shared/domain_services"
+	"github.com/isaac-olle/gas-backoffice/internal/shared/persistance"
 
 	"github.com/isaac-olle/gas-backoffice/internal/bounded_contexts/security/client_assertion_keys"
 )
@@ -55,7 +57,11 @@ func (s *Service) Create(ctx context.Context, cmd *Command) error {
 
 	}
 
-	if err = s.repository.Save(ctx, cak); err != nil {
+	if err = s.repository.Insert(ctx, cak); err != nil {
+		if errors.Is(err, persistance.ErrAlreadyExists) {
+			return app_errors.ConflictError(client_assertion_keys.ErrClientAssertionKeyNotSaved).
+				WithDescription("id already exists")
+		}
 		return app_errors.InternalError(client_assertion_keys.ErrClientAssertionKeyNotSaved).
 			WithDescription("failed to save client assertion key").WithCause(
 

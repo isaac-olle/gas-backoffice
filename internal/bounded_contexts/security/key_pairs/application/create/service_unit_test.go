@@ -35,7 +35,7 @@ func TestCreateKeyPairService_HappyPath(t *testing.T) {
 
 	var savedKP *key_pairs.KeyPair
 	repo := kpmocks.NewMockRepository(t)
-	repo.EXPECT().Save(mock.Anything, mock.Anything).Run(func(_ context.Context, kp *key_pairs.KeyPair) {
+	repo.EXPECT().Insert(mock.Anything, mock.Anything).Run(func(_ context.Context, kp *key_pairs.KeyPair) {
 		savedKP = kp
 	}).Return(nil)
 
@@ -75,7 +75,7 @@ func TestCreateKeyPairService_ECAlgorithms(t *testing.T) {
 
 			var savedKP *key_pairs.KeyPair
 			repo := kpmocks.NewMockRepository(t)
-			repo.EXPECT().Save(mock.Anything, mock.Anything).Run(func(_ context.Context, kp *key_pairs.KeyPair) {
+			repo.EXPECT().Insert(mock.Anything, mock.Anything).Run(func(_ context.Context, kp *key_pairs.KeyPair) {
 				savedKP = kp
 			}).Return(nil)
 			bus := eventmocks.NewMockBus(t)
@@ -125,7 +125,7 @@ func TestCreateKeyPairService_ErrorCases(t *testing.T) {
 			prId:      uuid.New().String(),
 			algorithm: "RS256",
 			setupRepo: func(repo *kpmocks.MockRepository) {
-				repo.EXPECT().Save(mock.Anything, mock.Anything).Return(errors.New("db error"))
+				repo.EXPECT().Insert(mock.Anything, mock.Anything).Return(errors.New("db error"))
 			},
 			wantErrCode: key_pairs.ErrKeyPairNotSaved,
 		},

@@ -35,7 +35,8 @@ func TestIntegrationPostgresUserRepository(t *testing.T) {
 	require.NoError(t, err)
 	ctx = vo.WithAuthor(ctx, author)
 
-	require.NoError(t, repo.Save(ctx, user))
+	require.NoError(t, repo.Insert(ctx, user))
+	require.ErrorIs(t, repo.Insert(ctx, user), persistance.ErrAlreadyExists)
 	loaded, err := repo.SearchById(ctx, id)
 	require.NoError(t, err)
 	require.NotNil(t, loaded)

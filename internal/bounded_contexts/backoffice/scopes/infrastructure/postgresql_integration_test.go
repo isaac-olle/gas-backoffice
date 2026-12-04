@@ -13,6 +13,7 @@ import (
 	"github.com/isaac-olle/gas-backoffice/internal/bounded_contexts/backoffice/scopes/infrastructure"
 	"github.com/isaac-olle/gas-backoffice/internal/shared/domain/criteria"
 	"github.com/isaac-olle/gas-backoffice/internal/shared/domain/vo/ids"
+	"github.com/isaac-olle/gas-backoffice/internal/shared/persistance"
 	"github.com/isaac-olle/gas-backoffice/test/integrationtest"
 )
 
@@ -37,8 +38,11 @@ func TestIntegrationPostgresScopeRepository(t *testing.T) {
 	scope, err := scopes.NewScope(id, "Integration Scope", ownership, false)
 	require.NoError(t, err)
 	clientID := ids.NewClientId()
+	require.NoError(t, repo.Insert(ctx, scope))
+	require.ErrorIs(t, repo.Insert(ctx, scope), persistance.ErrAlreadyExists)
 	scope.AddAllowedClient(clientID)
 	require.NoError(t, repo.Save(ctx, scope))
+	require.ErrorIs(t, repo.Save(ctx, scope), persistance.ErrConcurrentModification)
 
 	loaded, err := repo.SearchById(ctx, id)
 	require.NoError(t, err)

@@ -20,6 +20,10 @@ type softDeleteRepository struct {
 	deleted            ids.UserId
 }
 
+func (r *softDeleteRepository) Insert(context.Context, *users.User) error {
+	panic("unexpected Insert call")
+}
+
 func (r *softDeleteRepository) Save(context.Context, *users.User) error { return nil }
 func (r *softDeleteRepository) SearchById(context.Context, ids.UserId) (*users.User, error) {
 	return r.user, r.findErr
