@@ -8,6 +8,7 @@ import (
 	"github.com/isaac-olle/gas-backoffice/internal/bounded_contexts/backoffice/auth"
 	"github.com/isaac-olle/gas-backoffice/internal/bounded_contexts/backoffice/auth/application/create_session"
 	"github.com/isaac-olle/gas-backoffice/internal/bounded_contexts/backoffice/auth/domain/user_projection"
+	"github.com/isaac-olle/gas-backoffice/internal/shared/app_errors"
 	"github.com/isaac-olle/gas-backoffice/internal/shared/buses/event"
 	"github.com/isaac-olle/gas-backoffice/internal/shared/domain/vo/ids"
 	"github.com/stretchr/testify/require"
@@ -49,18 +50,22 @@ func (r *createSessionProjectionRepo) FindByEmail(_ context.Context, email strin
 type createSessionTokenGenerator struct {
 	token string
 	err   error
+	calls int
 }
 
 func (g *createSessionTokenGenerator) Generate(context.Context, *auth.Session) (string, error) {
+	g.calls++
 	return g.token, g.err
 }
 
 type createSessionRefreshGenerator struct {
 	token string
 	err   error
+	calls int
 }
 
 func (g *createSessionRefreshGenerator) GenerateRefreshToken(context.Context, *auth.Session) (string, error) {
+	g.calls++
 	return g.token, g.err
 }
 
@@ -89,16 +94,19 @@ type createSessionBus struct{ events int }
 func (b *createSessionBus) Publish(_ context.Context, e []event.Event) { b.events += len(e) }
 
 func TestExchange(t *testing.T) {
+	t.Parallel()
 	validProjection := &user_projection.UserProjection{UserId: ids.NewUserId().String(), Email: "ada@example.com", SystemRole: "system_administrator", AdminId: ids.NewUserId().String()}
 	tests := []struct {
 		name                                                                   string
 		decoderErr, exchangeErr, projectionErr, saveErr, accessErr, refreshErr error
 		projection                                                             *user_projection.UserProjection
+		unverifiedEmail                                                        bool
 		wantErr                                                                bool
 	}{
 		{name: "creates a session and returns both tokens", projection: validProjection},
 		{name: "rejects undecodable state", decoderErr: errors.New("invalid state"), projection: validProjection, wantErr: true},
 		{name: "wraps token exchange errors", exchangeErr: errors.New("exchange failed"), projection: validProjection, wantErr: true},
+		{name: "rejects an unverified email that matches an administrator", projection: validProjection, unverifiedEmail: true, wantErr: true},
 		{name: "rejects users without a projection", projectionErr: errors.New("not a member"), projection: validProjection, wantErr: true},
 		{name: "rejects invalid projection identifiers and roles", projection: &user_projection.UserProjection{UserId: "bad-id", SystemRole: "bad-role", AdminId: "bad-id"}, wantErr: true},
 		{name: "wraps session persistence errors", projection: validProjection, saveErr: errors.New("save failed"), wantErr: true},
@@ -107,8 +115,12 @@ func TestExchange(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
 			decoder := &createSessionDecoder{verifier: "pkce-verifier", err: tt.decoderErr}
-			client := &createSessionTokenClient{result: auth.TokenExchangeResult{Email: "ada@example.com", Picture: "picture-url"}, err: tt.exchangeErr}
+			client := &createSessionTokenClient{
+				result: auth.TokenExchangeResult{Email: "ada@example.com", Picture: "picture-url", EmailVerified: !tt.unverifiedEmail},
+				err:    tt.exchangeErr,
+			}
 			projection := &createSessionProjectionRepo{projection: tt.projection, err: tt.projectionErr}
 			access := &createSessionTokenGenerator{token: "access-token", err: tt.accessErr}
 			refresh := &createSessionRefreshGenerator{token: "refresh-token", err: tt.refreshErr}
@@ -117,7 +129,17 @@ func TestExchange(t *testing.T) {
 			result, err := service.Exchange(context.Background(), create_session.NewQuery("auth-code", "encoded-state"))
 			require.Equal(t, tt.wantErr, err != nil)
 			if tt.wantErr {
+				require.Nil(t, result)
 				require.Zero(t, bus.events)
+				if tt.unverifiedEmail {
+					var appError *app_errors.AppError
+					require.ErrorAs(t, err, &appError)
+					require.Equal(t, app_errors.ForbiddenErrorType, appError.Type)
+					require.Empty(t, projection.email)
+					require.Zero(t, sessions.saved)
+					require.Zero(t, access.calls)
+					require.Zero(t, refresh.calls)
+				}
 				return
 			}
 			got, ok := result.(create_session.Result)

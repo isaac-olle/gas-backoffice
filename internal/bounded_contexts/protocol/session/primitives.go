@@ -36,9 +36,10 @@ type UserIdentityPrimitives struct {
 }
 
 type IdpClaimsPrimitives struct {
-	Sub     string `json:"sub"`
-	Email   string `json:"email"`
-	Picture string `json:"picture,omitempty"`
+	Sub           string `json:"sub"`
+	Email         string `json:"email"`
+	EmailVerified *bool  `json:"email_verified,omitempty"`
+	Picture       string `json:"picture,omitempty"`
 }
 
 type PkcePrimitives struct {

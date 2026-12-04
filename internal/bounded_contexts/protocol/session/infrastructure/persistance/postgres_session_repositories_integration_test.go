@@ -50,12 +50,17 @@ func TestIntegrationPostgresAuthorizationCodeSessionRepository(t *testing.T) {
 		_, _ = pool.Exec(ctx, `DELETE FROM backoffice.identity_providers WHERE id=$1`, idpID)
 	})
 	refreshToken := "refresh-token"
+	emailVerified := false
 	aggregate, err := session.AuthorizationCodeSessionFromPrimitives(&session.AuthorizationCodeSessionPrimitives{
 		ExpiresAt:             time.Now().UTC().Add(15 * time.Minute),
 		BaseSessionPrimitives: &session.BaseSessionPrimitives{ClientID: ids.NewClientId().String(), Scope: "openid", GrantType: "authorization_code", ProtectedResourceId: ids.NewProtectedResourceId().String()},
 		SessionID:             sessionID.String(), RedirectURI: "https://app.example/callback", State: "state", ResponseTypes: []string{"code"},
 		Code: "integration-code", SessionState: "active", Consumed: false,
-		Identity: session.UserIdentityPrimitives{IdpId: idpID, IDToken: "id-token", AccessToken: "access-token", RefreshToken: &refreshToken, Claims: session.IdpClaimsPrimitives{Sub: "subject", Email: "user@example.test"}, ExpiresAt: time.Now().UTC().Add(time.Hour)},
+		Identity: session.UserIdentityPrimitives{
+			IdpId: idpID, IDToken: "id-token", AccessToken: "access-token", RefreshToken: &refreshToken,
+			Claims:    session.IdpClaimsPrimitives{Sub: "subject", Email: "user@example.test", EmailVerified: &emailVerified},
+			ExpiresAt: time.Now().UTC().Add(time.Hour),
+		},
 	})
 	require.NoError(t, err)
 	require.NoError(t, repo.Save(ctx, aggregate))
@@ -66,6 +71,8 @@ func TestIntegrationPostgresAuthorizationCodeSessionRepository(t *testing.T) {
 	assert.Equal(t, "id-token", byID.ToPrimitives().Identity.IDToken)
 	assert.Equal(t, "access-token", byID.ToPrimitives().Identity.AccessToken)
 	assert.Equal(t, refreshToken, *byID.ToPrimitives().Identity.RefreshToken)
+	require.NotNil(t, byID.TokenClaims().EmailVerified)
+	assert.False(t, *byID.TokenClaims().EmailVerified)
 
 	byCode, err := repo.FindByCode(ctx, "integration-code")
 	require.NoError(t, err)

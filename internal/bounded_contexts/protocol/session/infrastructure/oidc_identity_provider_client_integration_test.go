@@ -52,7 +52,8 @@ func TestIntegrationOidcIdentityProviderClientExchangeCode(t *testing.T) {
 	const clientID = "oidc-client"
 	idTokenClaims := jwt.MapClaims{
 		"iss": issuer, "aud": clientID, "sub": "provider-user", "email": "user@example.test",
-		"picture": "https://images.example/user.png", "exp": time.Now().Add(time.Minute).Unix(),
+		"email_verified": true,
+		"picture":        "https://images.example/user.png", "exp": time.Now().Add(time.Minute).Unix(),
 	}
 	idTokenJWT := jwt.NewWithClaims(jwt.SigningMethodRS256, idTokenClaims)
 	idTokenJWT.Header["kid"] = kid
@@ -88,6 +89,8 @@ func TestIntegrationOidcIdentityProviderClientExchangeCode(t *testing.T) {
 	assert.Equal(t, idToken, result.Tokens.IDToken)
 	assert.Equal(t, "provider-user", result.Claims.Sub)
 	assert.Equal(t, "user@example.test", result.Claims.Email)
+	require.NotNil(t, result.Claims.EmailVerified)
+	assert.True(t, *result.Claims.EmailVerified)
 	assert.Equal(t, "https://images.example/user.png", result.Claims.Picture)
 	assert.WithinDuration(t, time.Now().Add(5*time.Minute), result.Tokens.ExpiresAt, 2*time.Second)
 

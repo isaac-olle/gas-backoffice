@@ -81,6 +81,10 @@ The backoffice authentication service checks the session and verifies CSRF for c
 writes. The CSRF recovery query and logout command resolve the session from the cookies in their
 application services. The HTTP adapters extract credentials, dispatch the request and write the response.
 
+The backoffice receives an ID token issued by GAS. With the `email` scope, GAS carries the
+provider's boolean `email_verified` claim into that token when the provider supplies it.
+The backoffice requires `email_verified: true` before looking up the user and creating a session.
+
 ### System administrator token
 
 ```json

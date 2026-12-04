@@ -110,6 +110,9 @@ func (c *OidcIdentityProviderClient) ExchangeCode(
 	}
 	picture, _ := verifiedClaims["picture"].(string)
 	claims := sessionvos.IdpClaims{Sub: sub, Email: email, Picture: picture}
+	if emailVerified, ok := verifiedClaims["email_verified"].(bool); ok {
+		claims.EmailVerified = &emailVerified
+	}
 
 	return session.IdpAuthentication{
 		Tokens: session.IdpTokens{

@@ -60,6 +60,10 @@ func (s *Service) Exchange(ctx context.Context, qry *Query) (any, error) {
 	if err != nil {
 		return nil, app_errors.InternalError(auth.ErrCannotExchangeToken).WithCause(err, false).WithDescription("error while exchanging code for token")
 	}
+	if !tokenResult.EmailVerified {
+		return nil, app_errors.ForbiddenError(auth.ErrCannotExchangeToken).
+			WithDescription("federated email address must be verified")
+	}
 
 	projection, err := s.userProjection.FindByEmail(ctx, tokenResult.Email)
 	if err != nil {

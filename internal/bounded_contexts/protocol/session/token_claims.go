@@ -12,6 +12,7 @@ type TokenClaims struct {
 	GrantType           string
 	IdpID               string
 	Email               string
+	EmailVerified       *bool
 	Picture             string
 	Scope               string
 	ClientID            string

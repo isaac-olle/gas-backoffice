@@ -216,7 +216,12 @@ func AuthorizationCodeSessionFromPrimitives(p *AuthorizationCodeSessionPrimitive
 		p.Identity.IDToken,
 		p.Identity.AccessToken,
 		p.Identity.RefreshToken,
-		sessionvos.IdpClaims{Sub: p.Identity.Claims.Sub, Email: p.Identity.Claims.Email, Picture: p.Identity.Claims.Picture},
+		sessionvos.IdpClaims{
+			Sub:           p.Identity.Claims.Sub,
+			Email:         p.Identity.Claims.Email,
+			EmailVerified: p.Identity.Claims.EmailVerified,
+			Picture:       p.Identity.Claims.Picture,
+		},
 		p.Identity.ExpiresAt,
 	)
 	if err != nil {
@@ -296,9 +301,10 @@ func (s *AuthorizationCodeSession) ToPrimitives() *AuthorizationCodeSessionPrimi
 			AccessToken:  s.identity.AccessToken(),
 			RefreshToken: s.identity.RefreshToken(),
 			Claims: IdpClaimsPrimitives{
-				Sub:     s.identity.Claims().Sub,
-				Email:   s.identity.Claims().Email,
-				Picture: s.identity.Claims().Picture,
+				Sub:           s.identity.Claims().Sub,
+				Email:         s.identity.Claims().Email,
+				EmailVerified: s.identity.Claims().EmailVerified,
+				Picture:       s.identity.Claims().Picture,
 			},
 			ExpiresAt: s.identity.ExpiresAt(),
 		},
@@ -388,6 +394,7 @@ func (s *AuthorizationCodeSession) TokenClaims() TokenClaims {
 		GrantType:           s.grantType.String(),
 		IdpID:               s.identity.IdpId().String(),
 		Email:               identityClaims.Email,
+		EmailVerified:       identityClaims.EmailVerified,
 		Picture:             identityClaims.Picture,
 		ProtectedResourceId: s.protectedResourceId,
 	}

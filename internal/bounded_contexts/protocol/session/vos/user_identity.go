@@ -12,9 +12,10 @@ var ErrInvalidExternalOidcUserIdentity app_errors.ErrorCode = "INVALID_EXTERNAL_
 
 // IdpClaims holds the identity claims resolved from the identity provider.
 type IdpClaims struct {
-	Sub     string `json:"sub"`
-	Email   string `json:"email"`
-	Picture string `json:"picture,omitempty"`
+	Sub           string `json:"sub"`
+	Email         string `json:"email"`
+	EmailVerified *bool  `json:"email_verified,omitempty"`
+	Picture       string `json:"picture,omitempty"`
 }
 
 // ExternalOidcUserIdentity is the resolved external identity (tokens + claims) for a

@@ -25,6 +25,9 @@ func (g *BusIDTokenGenerator) GenerateIDToken(
 		WithAudience(claims.ClientID)
 	if claims.HasScope("email") {
 		qry = qry.WithExtraClaim("email", claims.Email)
+		if claims.EmailVerified != nil {
+			qry = qry.WithExtraClaim("email_verified", *claims.EmailVerified)
+		}
 	}
 	if claims.HasScope("profile") && claims.Picture != "" {
 		qry = qry.WithExtraClaim("picture", claims.Picture)
