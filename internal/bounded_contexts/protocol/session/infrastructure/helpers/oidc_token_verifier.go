@@ -3,7 +3,9 @@ package helpers
 import (
 	"context"
 	"fmt"
+	"time"
 
+	"github.com/golang-jwt/jwt/v5"
 	protocolShared "github.com/isaac-olle/gas-backoffice/internal/bounded_contexts/protocol/_shared"
 	"github.com/isaac-olle/gas-backoffice/internal/shared/crypto/jwk"
 	jwksInfra "github.com/isaac-olle/gas-backoffice/internal/shared/crypto/jwk/infrastructure"
@@ -42,6 +44,17 @@ func (v *OidcTokenVerifier) Verify(ctx context.Context, idp *protocolShared.Iden
 	}
 	if !sharedJwt.AudienceContains(claims["aud"], idp.ClientID) {
 		return nil, fmt.Errorf("unexpected audience")
+	}
+
+	expiresAt, err := jwt.MapClaims(claims).GetExpirationTime()
+	if err != nil {
+		return nil, fmt.Errorf("invalid id_token exp claim: %w", err)
+	}
+	if expiresAt == nil {
+		return nil, fmt.Errorf("id_token missing exp claim")
+	}
+	if !time.Now().Before(expiresAt.Time) {
+		return nil, fmt.Errorf("id_token expired")
 	}
 
 	return claims, nil

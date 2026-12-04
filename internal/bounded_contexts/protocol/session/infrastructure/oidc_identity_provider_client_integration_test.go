@@ -46,7 +46,7 @@ func TestIntegrationOidcIdentityProviderClientExchangeCode(t *testing.T) {
 		w.Header().Set("Content-Type", "application/json")
 		_ = json.NewEncoder(w).Encode(map[string]any{"keys": []any{jwk}})
 	}))
-	defer jwksServer.Close()
+	t.Cleanup(jwksServer.Close)
 
 	const issuer = "https://issuer.example"
 	const clientID = "oidc-client"
@@ -94,4 +94,30 @@ func TestIntegrationOidcIdentityProviderClientExchangeCode(t *testing.T) {
 	assert.Equal(t, "https://images.example/user.png", result.Claims.Picture)
 	assert.WithinDuration(t, time.Now().Add(5*time.Minute), result.Tokens.ExpiresAt, 2*time.Second)
 
+	for _, tt := range []struct {
+		name        string
+		exp         any
+		expectedErr string
+	}{
+		{name: "expired ID token", exp: time.Now().Add(-time.Minute).Unix(), expectedErr: "id_token expired"},
+		{name: "missing expiry", expectedErr: "id_token missing exp claim"},
+		{name: "invalid expiry", exp: "invalid", expectedErr: "invalid id_token exp claim"},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
+			claims := jwt.MapClaims{"iss": issuer, "aud": clientID, "sub": "provider-user"}
+			if tt.exp != nil {
+				claims["exp"] = tt.exp
+			}
+			token := jwt.NewWithClaims(jwt.SigningMethodRS256, claims)
+			token.Header["kid"] = kid
+			signed, err := token.SignedString(privateKey)
+			require.NoError(t, err)
+
+			verified, err := helpers.NewOidcTokenVerifier().Verify(context.Background(), idp, signed)
+			require.ErrorContains(t, err, tt.expectedErr)
+			require.Nil(t, verified)
+		})
+	}
 }
