@@ -2,10 +2,12 @@ package soft_delete
 
 import (
 	"context"
+	"errors"
 	"github.com/isaac-olle/gas-backoffice/internal/bounded_contexts/backoffice/protected_resources/domain_services"
 	"github.com/isaac-olle/gas-backoffice/internal/shared/app_errors"
 	"github.com/isaac-olle/gas-backoffice/internal/shared/buses/event"
 	sharedDomainServices "github.com/isaac-olle/gas-backoffice/internal/shared/domain_services"
+	"github.com/isaac-olle/gas-backoffice/internal/shared/persistance"
 
 	"github.com/isaac-olle/gas-backoffice/internal/bounded_contexts/backoffice/protected_resources"
 )
@@ -38,7 +40,9 @@ func (s *Service) SoftDelete(ctx context.Context, cmd *Command) error {
 
 	pr.Delete()
 
-	if err = s.repository.SoftDelete(ctx, cmd.protectedResourceId); err != nil {
+	if err = s.repository.SoftDelete(ctx, cmd.protectedResourceId); errors.Is(err, persistance.ErrAlreadyDeleted) {
+		return nil
+	} else if err != nil {
 		return app_errors.InternalError(protected_resources.ErrProtectedResourceNotSaved).WithCause(
 			err, false)
 

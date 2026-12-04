@@ -6,8 +6,11 @@ import (
 	"testing"
 
 	"github.com/isaac-olle/gas-backoffice/internal/shared/app_errors"
+	"github.com/isaac-olle/gas-backoffice/internal/shared/buses/event"
+	eventmocks "github.com/isaac-olle/gas-backoffice/internal/shared/buses/event/mocks"
 	"github.com/isaac-olle/gas-backoffice/internal/shared/domain/vo/ids"
 	sharedDomainServices "github.com/isaac-olle/gas-backoffice/internal/shared/domain_services"
+	"github.com/isaac-olle/gas-backoffice/internal/shared/events/backoffice"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/mock"
@@ -19,8 +22,8 @@ import (
 	scopemocks "github.com/isaac-olle/gas-backoffice/internal/bounded_contexts/backoffice/scopes/mocks"
 )
 
-func newService(repo *scopemocks.MockRepository) *soft_delete.Service {
-	return soft_delete.NewService(domain_services.NewScopeFinder(repo), repo, sharedDomainServices.NewSubscriptionAuthorizer())
+func newService(repo *scopemocks.MockRepository, bus event.Bus) *soft_delete.Service {
+	return soft_delete.NewService(domain_services.NewScopeFinder(repo), repo, bus, sharedDomainServices.NewSubscriptionAuthorizer())
 }
 
 func TestSoftDelete(t *testing.T) {
@@ -37,7 +40,11 @@ func TestSoftDelete(t *testing.T) {
 		repo.EXPECT().SearchById(mock.Anything, scopeId).Return(scope, nil)
 		repo.EXPECT().SoftDelete(mock.Anything, scopeId).Return(nil)
 
-		svc := newService(repo)
+		bus := eventmocks.NewMockBus(t)
+		bus.EXPECT().Publish(mock.Anything, mock.MatchedBy(func(events []event.Event) bool {
+			return len(events) == 1 && events[0].Type() == backoffice.ScopeDeletedType
+		}))
+		svc := newService(repo, bus)
 		require.NoError(t, svc.SoftDelete(context.Background(),
 			aCommand(t, withScopeId(scopeId.String()), withAuthor(authorFor(t, subscriptionId)))))
 	})
@@ -117,7 +124,7 @@ func TestSoftDelete(t *testing.T) {
 				tc.setupRepo(repo)
 			}
 
-			svc := newService(repo)
+			svc := newService(repo, eventmocks.NewMockBus(t))
 			err := svc.SoftDelete(context.Background(), tc.cmd(t))
 
 			assertErrCode(t, err, tc.wantCode)

@@ -40,6 +40,9 @@ func (s *Service) Create(ctx context.Context, cmd *Command) error {
 	}
 
 	if err = s.repository.Insert(ctx, keyPair); err != nil {
+		if errors.Is(err, persistance.ErrParentUnavailable) {
+			return app_errors.NotFoundError(key_pairs.ErrKeyPairNotSaved).WithDescription("active protected resource not found")
+		}
 		if errors.Is(err, persistance.ErrAlreadyExists) {
 			return app_errors.ConflictError(key_pairs.ErrKeyPairNotSaved).
 				WithDescription("id already exists")

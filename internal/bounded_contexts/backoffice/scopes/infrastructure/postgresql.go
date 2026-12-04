@@ -30,10 +30,9 @@ func (r *PostgresScopeRepository) Insert(ctx context.Context, scope *scopes.Scop
 	authorId, authorRole := authorPrimitives(ctx)
 	query := `
 		INSERT INTO backoffice.scopes (id, name, protected_resource_id, subscription_id, allowed_client_ids, is_system, enabled, author_id, author_role, version)
-		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
-		ON CONFLICT (id) DO NOTHING
+		SELECT $1, $2, $3, $4, $5, $6, $7, $8, $9, $10 FROM active_parent
 	`
-	return r.postgres.Insert(ctx, query,
+	return r.postgres.InsertWithActiveParent(ctx, `SELECT 1 FROM backoffice.protected_resources WHERE id = $3 AND subscription_id = $4 AND deleted_at IS NULL FOR SHARE`, query,
 		p.Id, p.Name, p.ProtectedResourceId, p.SubscriptionId, p.AllowedClientIds, p.IsSystem, p.Enabled, authorId, authorRole, p.Version)
 }
 
@@ -91,7 +90,7 @@ func (r *PostgresScopeRepository) FindByAllowedClientId(ctx context.Context, cli
 
 func (r *PostgresScopeRepository) SoftDelete(ctx context.Context, id ids.ScopeId) error {
 	query := `UPDATE backoffice.scopes SET deleted_at = NOW() WHERE id = $1 AND deleted_at IS NULL`
-	return r.postgres.Delete(ctx, query, id.String())
+	return r.postgres.SoftDelete(ctx, query, id.String())
 }
 
 func (r *PostgresScopeRepository) HardDelete(ctx context.Context, id ids.ScopeId) error {

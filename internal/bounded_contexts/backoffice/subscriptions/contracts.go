@@ -11,6 +11,11 @@ type Repository interface {
 	List(context.Context, []ids.SubscriptionId, bool) ([]Summary, error)
 }
 
+type SoftDeleteRepository interface {
+	SearchById(context.Context, ids.SubscriptionId) (*Subscription, error)
+	SoftDelete(context.Context, *Subscription) error
+}
+
 type Summary struct {
 	Id       string `json:"id"`
 	Name     string `json:"name"`

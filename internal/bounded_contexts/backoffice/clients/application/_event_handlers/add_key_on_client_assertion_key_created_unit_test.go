@@ -11,7 +11,6 @@ import (
 
 	"github.com/isaac-olle/gas-backoffice/internal/bounded_contexts/backoffice/clients"
 	event_handlers "github.com/isaac-olle/gas-backoffice/internal/bounded_contexts/backoffice/clients/application/_event_handlers"
-	"github.com/isaac-olle/gas-backoffice/internal/bounded_contexts/backoffice/clients/domain_services"
 	clientmocks "github.com/isaac-olle/gas-backoffice/internal/bounded_contexts/backoffice/clients/mocks"
 	"github.com/isaac-olle/gas-backoffice/internal/shared/app_errors"
 	ids2 "github.com/isaac-olle/gas-backoffice/internal/shared/domain/vo/ids"
@@ -23,7 +22,7 @@ func TestAddKeyOnClientAssertionKeyCreated(t *testing.T) {
 	t.Parallel()
 
 	newHandler := func(repo *clientmocks.MockRepository) *event_handlers.AddKeyOnClientAssertionKeyCreatedEventHandler {
-		return event_handlers.NewAddKeyOnClientAssertionKeyCreatedEventHandler(domain_services.NewClientFinder(repo), repo)
+		return event_handlers.NewAddKeyOnClientAssertionKeyCreatedEventHandler(repo)
 	}
 
 	t.Run("adds key id to client and saves it", func(t *testing.T) {
@@ -60,12 +59,11 @@ func TestAddKeyOnClientAssertionKeyCreated(t *testing.T) {
 			wantCode: clients.ErrClientNotFound,
 		},
 		{
-			desc: "fails when client does not exist",
+			desc: "skips a missing client",
 			evt:  securityevents.NewClientAssertionKeyCreated(ids2.NewClientAssertionKeyId().String(), ids2.NewClientId().String()),
 			setupRepo: func(repo *clientmocks.MockRepository) {
 				repo.EXPECT().SearchById(mock.Anything, mock.Anything).Return(nil, nil)
 			},
-			wantCode: clients.ErrClientNotFound,
 		},
 		{
 			desc: "maps concurrent modification to conflict",
@@ -95,6 +93,10 @@ func TestAddKeyOnClientAssertionKeyCreated(t *testing.T) {
 				tc.setupRepo(repo)
 			}
 			err := newHandler(repo).Handle(context.Background(), tc.evt)
+			if tc.wantCode == "" {
+				require.NoError(t, err)
+				return
+			}
 			assertErrCode(t, err, tc.wantCode)
 		})
 	}

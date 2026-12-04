@@ -17,7 +17,7 @@ import (
 	backofficeevents "github.com/isaac-olle/gas-backoffice/internal/shared/events/backoffice"
 )
 
-func TestDisableScopesOnProtectedResourceDeleted(t *testing.T) {
+func TestSoftDeleteScopesOnProtectedResourceDeleted(t *testing.T) {
 	t.Parallel()
 
 	tests := []struct {
@@ -25,28 +25,26 @@ func TestDisableScopesOnProtectedResourceDeleted(t *testing.T) {
 		setup   func(t *testing.T, repo *scopemocks.MockRepository, bus *eventmocks.MockBus, prId ids2.ProtectedResourceId) *scopes.Scope
 		evtPrId string
 		wantErr bool
-		check   func(t *testing.T, scope *scopes.Scope)
 	}{
 		{
-			name: "disables every enabled scope of the deleted protected resource",
+			name: "soft deletes every scope of the deleted protected resource",
 			setup: func(t *testing.T, repo *scopemocks.MockRepository, bus *eventmocks.MockBus, prId ids2.ProtectedResourceId) *scopes.Scope {
 				scope := aScopeForEventHandlers(t, prId, ids2.NewSubscriptionId())
 				repo.EXPECT().Matching(mock.Anything, mock.Anything).Return([]*scopes.Scope{scope}, nil)
-				repo.EXPECT().Save(mock.Anything, mock.AnythingOfType("*scopes.Scope")).Return(nil)
+				repo.EXPECT().SoftDelete(mock.Anything, scope.Id()).Return(nil)
 				bus.EXPECT().Publish(mock.Anything, mock.Anything)
 				return scope
 			},
-			check: func(t *testing.T, scope *scopes.Scope) {
-				assert.False(t, scope.IsEnabled())
-			},
 		},
 		{
-			name: "skips scopes that are already disabled",
+			name: "soft deletes disabled scopes",
 			setup: func(t *testing.T, repo *scopemocks.MockRepository, bus *eventmocks.MockBus, prId ids2.ProtectedResourceId) *scopes.Scope {
 				scope := aScopeForEventHandlers(t, prId, ids2.NewSubscriptionId())
 				scope.Disable()
 				scope.PullDomainEvents()
 				repo.EXPECT().Matching(mock.Anything, mock.Anything).Return([]*scopes.Scope{scope}, nil)
+				repo.EXPECT().SoftDelete(mock.Anything, scope.Id()).Return(nil)
+				bus.EXPECT().Publish(mock.Anything, mock.Anything)
 				return scope
 			},
 		},
@@ -67,11 +65,11 @@ func TestDisableScopesOnProtectedResourceDeleted(t *testing.T) {
 			wantErr: true,
 		},
 		{
-			name: "wraps repository save failure",
+			name: "wraps repository delete failure",
 			setup: func(t *testing.T, repo *scopemocks.MockRepository, bus *eventmocks.MockBus, prId ids2.ProtectedResourceId) *scopes.Scope {
 				scope := aScopeForEventHandlers(t, prId, ids2.NewSubscriptionId())
 				repo.EXPECT().Matching(mock.Anything, mock.Anything).Return([]*scopes.Scope{scope}, nil)
-				repo.EXPECT().Save(mock.Anything, mock.AnythingOfType("*scopes.Scope")).Return(fmt.Errorf("db error"))
+				repo.EXPECT().SoftDelete(mock.Anything, scope.Id()).Return(fmt.Errorf("db error"))
 				return scope
 			},
 			wantErr: true,
@@ -85,13 +83,13 @@ func TestDisableScopesOnProtectedResourceDeleted(t *testing.T) {
 			bus := eventmocks.NewMockBus(t)
 			prId := ids2.NewProtectedResourceId()
 
-			scope := tt.setup(t, repo, bus, prId)
+			tt.setup(t, repo, bus, prId)
 
 			evtPrId := tt.evtPrId
 			if evtPrId == "" {
 				evtPrId = prId.String()
 			}
-			handler := event_handlers.NewDisableScopesOnProtectedResourceDeletedEventHandler(repo, bus)
+			handler := event_handlers.NewSoftDeleteScopesOnProtectedResourceDeletedEventHandler(repo, bus)
 			evt := backofficeevents.NewProtectedResourceDeleted(evtPrId, ids2.NewUserId().String())
 			err := handler.Handle(context.Background(), evt)
 
@@ -100,9 +98,6 @@ func TestDisableScopesOnProtectedResourceDeleted(t *testing.T) {
 				return
 			}
 			require.NoError(t, err)
-			if tt.check != nil {
-				tt.check(t, scope)
-			}
 		})
 	}
 }

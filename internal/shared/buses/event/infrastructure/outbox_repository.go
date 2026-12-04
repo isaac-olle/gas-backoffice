@@ -3,7 +3,9 @@ package infrastructure
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
+
 	event2 "github.com/isaac-olle/gas-backoffice/internal/shared/buses/event"
 	"github.com/isaac-olle/gas-backoffice/internal/shared/domain/vo"
 	persistance "github.com/isaac-olle/gas-backoffice/internal/shared/persistance/infrastructure"
@@ -52,82 +54,37 @@ func (r *Repository) Save(ctx context.Context, events []event2.Event) error {
 	return nil
 }
 
-// PullPending returns up to limit unprocessed events ordered by insertion time
-// and deletes them atomically. Uses FOR UPDATE SKIP LOCKED so concurrent
-// pollers never pick the same rows.
-func (r *Repository) PullPending(ctx context.Context, limit int) ([]*event2.Primitives, error) {
+func (r *Repository) ConsumeNext(ctx context.Context, consume func(context.Context, event2.Primitives, json.RawMessage) error) (bool, error) {
 	tx, err := r.postgres.DB().Begin(ctx)
 	if err != nil {
-		return nil, fmt.Errorf("begin tx: %w", err)
+		return false, fmt.Errorf("begin outbox transaction: %w", err)
 	}
-	defer func() { _ = tx.Rollback(ctx) }()
+	defer func() { _ = tx.Rollback(context.WithoutCancel(ctx)) }()
 
-	rows, err := tx.Query(ctx,
-		`SELECT event_id, payload, author_id, author_role
+	var metadata event2.Primitives
+	var payload json.RawMessage
+	err = tx.QueryRow(ctx,
+		`SELECT event_id, event_name, aggregate_id, payload, occurred_at, COALESCE(author_id, ''), COALESCE(author_role, '')
 		 FROM events.outbox_event_bus
-		 ORDER BY inserted_at ASC
-		 LIMIT $1
+		 ORDER BY inserted_at, event_id
+		 LIMIT 1
 		 FOR UPDATE SKIP LOCKED`,
-		limit,
-	)
+	).Scan(&metadata.ID, &metadata.Type, &metadata.AggregateID, &payload, &metadata.OccurredOn, &metadata.AuthorId, &metadata.AuthorRole)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return false, nil
+	}
 	if err != nil {
-		return nil, fmt.Errorf("query outbox: %w", err)
+		return false, fmt.Errorf("query outbox: %w", err)
 	}
 
-	var primitives []*event2.Primitives
-	var ids []string
-	for rows.Next() {
-		p, err := r.fromSqlToDomain(rows)
-		if err != nil {
-			rows.Close()
-			return nil, err
-		}
-		primitives = append(primitives, p)
-		ids = append(ids, p.ID)
+	if err = consume(persistance.ContextWithTx(ctx, tx), metadata, payload); err != nil {
+		return false, err
 	}
-	rows.Close()
-
-	if len(ids) == 0 {
-		return nil, nil
+	if _, err = tx.Exec(ctx, "DELETE FROM events.outbox_event_bus WHERE event_id = $1", metadata.ID); err != nil {
+		return false, fmt.Errorf("remove consumed outbox event: %w", err)
 	}
-
-	if err = r.delete(ctx, tx, ids); err != nil {
-		return nil, err
-	}
-
 	if err = tx.Commit(ctx); err != nil {
-		return nil, fmt.Errorf("commit tx: %w", err)
+		return false, fmt.Errorf("commit outbox transaction: %w", err)
 	}
-
-	return primitives, nil
-}
-
-func (r *Repository) fromSqlToDomain(row pgx.Row) (*event2.Primitives, error) {
-	var id string
-	var payload []byte
-	var authorId, authorRole *string
-	if err := row.Scan(&id, &payload, &authorId, &authorRole); err != nil {
-		return nil, fmt.Errorf("scan outbox event: %w", err)
-	}
-	var p event2.Primitives
-	if err := json.Unmarshal(payload, &p); err != nil {
-		return nil, fmt.Errorf("unmarshal outbox event: %w", err)
-	}
-	if authorId != nil {
-		p.AuthorId = *authorId
-	}
-	if authorRole != nil {
-		p.AuthorRole = *authorRole
-	}
-	return &p, nil
-}
-
-func (r *Repository) delete(ctx context.Context, tx pgx.Tx, ids []string) error {
-	if _, err := tx.Exec(ctx,
-		`DELETE FROM events.outbox_event_bus WHERE event_id = ANY($1)`,
-		ids,
-	); err != nil {
-		return fmt.Errorf("delete outbox events: %w", err)
-	}
-	return nil
+	return true, nil
 }

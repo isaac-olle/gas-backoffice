@@ -12,6 +12,10 @@ type Repository interface {
 	SearchByProtectedResourceId(ctx context.Context, id ids.ProtectedResourceId) (*KeyPair, error)
 }
 
+type ProtectedResourceRepository interface {
+	SearchActiveProtectedResource(context.Context, ids.ProtectedResourceId) (bool, error)
+}
+
 type TokenVerifier interface {
 	Verify(ctx context.Context, token string, kp *KeyPair, expectedClaims map[string]any, verifyExpiration bool) (map[string]any, error)
 }

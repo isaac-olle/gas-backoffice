@@ -30,10 +30,9 @@ func (r *PostgresProtectedResourceRepository) Insert(ctx context.Context, pr *pr
 	authorId, authorRole := authorPrimitives(ctx)
 	query := `
 		INSERT INTO backoffice.protected_resources (id, name, subscription_id, is_system, enabled, scope_ids, author_id, author_role, version, url)
-		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
-		ON CONFLICT (id) DO NOTHING
+		SELECT $1, $2, $3, $4, $5, $6, $7, $8, $9, $10 FROM active_parent
 	`
-	return r.postgres.Insert(ctx, query,
+	return r.postgres.InsertWithActiveParent(ctx, `SELECT 1 FROM backoffice.subscriptions WHERE id = $3 AND deleted_at IS NULL FOR SHARE`, query,
 		p.Id, p.Name, p.SubscriptionId, p.IsSystem, p.Enabled, p.ScopeIds, authorId, authorRole, p.Version, p.URL)
 }
 
@@ -69,6 +68,14 @@ func (r *PostgresProtectedResourceRepository) SearchById(ctx context.Context, id
 	return r.postgres.Find(ctx, query, r.fromRow, id.String())
 }
 
+func (r *PostgresProtectedResourceRepository) SearchByIdIncludingDeleted(ctx context.Context, id ids.ProtectedResourceId) (*protected_resources.ProtectedResource, bool, error) {
+	const query = `SELECT id, name, subscription_id, is_system, enabled, scope_ids, version, author_id, author_role, url,
+		deleted_at IS NOT NULL AS is_deleted FROM backoffice.protected_resources WHERE id = $1`
+	var isDeleted bool
+	resource, err := readProtectedResource(r.postgres.QueryRow(ctx, query, id.String()), &isDeleted)
+	return resource, isDeleted, err
+}
+
 func (r *PostgresProtectedResourceRepository) Matching(ctx context.Context, c criteria.Criteria) ([]*protected_resources.ProtectedResource, error) {
 	where, args, err := c.ToPostgresql(1)
 	if err != nil {
@@ -83,7 +90,7 @@ func (r *PostgresProtectedResourceRepository) Matching(ctx context.Context, c cr
 
 func (r *PostgresProtectedResourceRepository) SoftDelete(ctx context.Context, id ids.ProtectedResourceId) error {
 	query := `UPDATE backoffice.protected_resources SET deleted_at = NOW() WHERE id = $1 AND deleted_at IS NULL`
-	return r.postgres.Delete(ctx, query, id.String())
+	return r.postgres.SoftDelete(ctx, query, id.String())
 }
 
 func (r *PostgresProtectedResourceRepository) HardDelete(ctx context.Context, id ids.ProtectedResourceId) error {
@@ -92,8 +99,16 @@ func (r *PostgresProtectedResourceRepository) HardDelete(ctx context.Context, id
 }
 
 func (r *PostgresProtectedResourceRepository) fromRow(row pgx.Row) (*protected_resources.ProtectedResource, error) {
+	return readProtectedResource(row, nil)
+}
+
+func readProtectedResource(row pgx.Row, isDeleted *bool) (*protected_resources.ProtectedResource, error) {
 	var p protected_resources.ProtectedResourcePrimitives
-	err := row.Scan(&p.Id, &p.Name, &p.SubscriptionId, &p.IsSystem, &p.Enabled, &p.ScopeIds, &p.Version, &p.AuthorId, &p.AuthorRole, &p.URL)
+	destinations := []any{&p.Id, &p.Name, &p.SubscriptionId, &p.IsSystem, &p.Enabled, &p.ScopeIds, &p.Version, &p.AuthorId, &p.AuthorRole, &p.URL}
+	if isDeleted != nil {
+		destinations = append(destinations, isDeleted)
+	}
+	err := row.Scan(destinations...)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, nil
 	}

@@ -5,7 +5,6 @@ import (
 	"errors"
 
 	"github.com/isaac-olle/gas-backoffice/internal/bounded_contexts/backoffice/clients"
-	"github.com/isaac-olle/gas-backoffice/internal/bounded_contexts/backoffice/clients/domain_services"
 	"github.com/isaac-olle/gas-backoffice/internal/shared/app_errors"
 	ids2 "github.com/isaac-olle/gas-backoffice/internal/shared/domain/vo/ids"
 	backofficeevents "github.com/isaac-olle/gas-backoffice/internal/shared/events/backoffice"
@@ -13,17 +12,15 @@ import (
 )
 
 type AddAllowedScopeOnScopeClientAddedEventHandler struct {
-	clientFinder *domain_services.ClientFinder
-	repository   clients.Repository
+	repository clients.Repository
 }
 
 const maxAllowedScopeProjectionRetries = 3
 
 func NewAddAllowedScopeOnScopeClientAddedEventHandler(
-	clientFinder *domain_services.ClientFinder,
 	repository clients.Repository,
 ) *AddAllowedScopeOnScopeClientAddedEventHandler {
-	return &AddAllowedScopeOnScopeClientAddedEventHandler{clientFinder: clientFinder, repository: repository}
+	return &AddAllowedScopeOnScopeClientAddedEventHandler{repository: repository}
 }
 
 func (h *AddAllowedScopeOnScopeClientAddedEventHandler) Handle(ctx context.Context, evt backofficeevents.ScopeClientAdded) error {
@@ -40,9 +37,12 @@ func (h *AddAllowedScopeOnScopeClientAddedEventHandler) Handle(ctx context.Conte
 	}
 
 	for attempt := 0; attempt < maxAllowedScopeProjectionRetries; attempt++ {
-		client, err := h.clientFinder.Find(ctx, clientId)
+		client, err := h.repository.SearchById(ctx, clientId)
 		if err != nil {
-			return app_errors.AddTrace(err)
+			return app_errors.InternalError(clients.ErrClientNotFound).WithCause(err, false)
+		}
+		if client == nil {
+			return nil
 		}
 
 		client.AddAllowedScope(scopeId)

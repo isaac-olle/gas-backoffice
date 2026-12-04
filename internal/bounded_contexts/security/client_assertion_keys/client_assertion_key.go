@@ -103,3 +103,9 @@ func (c *ClientAssertionKey) EnsureClientOwnership(clientId ids2.ClientId) error
 	}
 	return nil
 }
+
+func (c *ClientAssertionKey) Id() ids2.ClientAssertionKeyId { return c.id }
+
+func (c *ClientAssertionKey) Delete() {
+	c.Record(securityevents.NewClientAssertionKeyDeleted(c.id.String()))
+}

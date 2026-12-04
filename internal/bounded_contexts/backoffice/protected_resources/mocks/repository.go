@@ -347,6 +347,80 @@ func (_c *MockRepository_SearchById_Call) RunAndReturn(run func(ctx context.Cont
 	return _c
 }
 
+// SearchByIdIncludingDeleted provides a mock function for the type MockRepository
+func (_mock *MockRepository) SearchByIdIncludingDeleted(context1 context.Context, protectedResourceId ids.ProtectedResourceId) (*protected_resources.ProtectedResource, bool, error) {
+	ret := _mock.Called(context1, protectedResourceId)
+
+	if len(ret) == 0 {
+		panic("no return value specified for SearchByIdIncludingDeleted")
+	}
+
+	var r0 *protected_resources.ProtectedResource
+	var r1 bool
+	var r2 error
+	if returnFunc, ok := ret.Get(0).(func(context.Context, ids.ProtectedResourceId) (*protected_resources.ProtectedResource, bool, error)); ok {
+		return returnFunc(context1, protectedResourceId)
+	}
+	if returnFunc, ok := ret.Get(0).(func(context.Context, ids.ProtectedResourceId) *protected_resources.ProtectedResource); ok {
+		r0 = returnFunc(context1, protectedResourceId)
+	} else {
+		if ret.Get(0) != nil {
+			r0 = ret.Get(0).(*protected_resources.ProtectedResource)
+		}
+	}
+	if returnFunc, ok := ret.Get(1).(func(context.Context, ids.ProtectedResourceId) bool); ok {
+		r1 = returnFunc(context1, protectedResourceId)
+	} else {
+		r1 = ret.Get(1).(bool)
+	}
+	if returnFunc, ok := ret.Get(2).(func(context.Context, ids.ProtectedResourceId) error); ok {
+		r2 = returnFunc(context1, protectedResourceId)
+	} else {
+		r2 = ret.Error(2)
+	}
+	return r0, r1, r2
+}
+
+// MockRepository_SearchByIdIncludingDeleted_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'SearchByIdIncludingDeleted'
+type MockRepository_SearchByIdIncludingDeleted_Call struct {
+	*mock.Call
+}
+
+// SearchByIdIncludingDeleted is a helper method to define mock.On call
+//   - context1 context.Context
+//   - protectedResourceId ids.ProtectedResourceId
+func (_e *MockRepository_Expecter) SearchByIdIncludingDeleted(context1 interface{}, protectedResourceId interface{}) *MockRepository_SearchByIdIncludingDeleted_Call {
+	return &MockRepository_SearchByIdIncludingDeleted_Call{Call: _e.mock.On("SearchByIdIncludingDeleted", context1, protectedResourceId)}
+}
+
+func (_c *MockRepository_SearchByIdIncludingDeleted_Call) Run(run func(context1 context.Context, protectedResourceId ids.ProtectedResourceId)) *MockRepository_SearchByIdIncludingDeleted_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		var arg0 context.Context
+		if args[0] != nil {
+			arg0 = args[0].(context.Context)
+		}
+		var arg1 ids.ProtectedResourceId
+		if args[1] != nil {
+			arg1 = args[1].(ids.ProtectedResourceId)
+		}
+		run(
+			arg0,
+			arg1,
+		)
+	})
+	return _c
+}
+
+func (_c *MockRepository_SearchByIdIncludingDeleted_Call) Return(protectedResource *protected_resources.ProtectedResource, b bool, err error) *MockRepository_SearchByIdIncludingDeleted_Call {
+	_c.Call.Return(protectedResource, b, err)
+	return _c
+}
+
+func (_c *MockRepository_SearchByIdIncludingDeleted_Call) RunAndReturn(run func(context1 context.Context, protectedResourceId ids.ProtectedResourceId) (*protected_resources.ProtectedResource, bool, error)) *MockRepository_SearchByIdIncludingDeleted_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
 // SoftDelete provides a mock function for the type MockRepository
 func (_mock *MockRepository) SoftDelete(ctx context.Context, id ids.ProtectedResourceId) error {
 	ret := _mock.Called(ctx, id)

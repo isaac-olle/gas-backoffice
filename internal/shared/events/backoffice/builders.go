@@ -4,6 +4,52 @@ import (
 	event2 "github.com/isaac-olle/gas-backoffice/internal/shared/buses/event"
 )
 
+type clientEnabledBuilder struct{}
+
+func NewClientEnabledBuilder() event2.PrimitiveEventBuilder { return &clientEnabledBuilder{} }
+func (b *clientEnabledBuilder) Build(p *event2.Primitives) (event2.Event, error) {
+	return ClientEnabled{BaseEvent: event2.FromPrimitivesBase(p)}, nil
+}
+
+type clientDisabledBuilder struct{}
+
+func NewClientDisabledBuilder() event2.PrimitiveEventBuilder { return &clientDisabledBuilder{} }
+func (b *clientDisabledBuilder) Build(p *event2.Primitives) (event2.Event, error) {
+	return ClientDisabled{BaseEvent: event2.FromPrimitivesBase(p)}, nil
+}
+
+type protectedResourceEnabledBuilder struct{}
+
+func NewProtectedResourceEnabledBuilder() event2.PrimitiveEventBuilder {
+	return &protectedResourceEnabledBuilder{}
+}
+func (b *protectedResourceEnabledBuilder) Build(p *event2.Primitives) (event2.Event, error) {
+	return ProtectedResourceEnabled{BaseEvent: event2.FromPrimitivesBase(p)}, nil
+}
+
+type protectedResourceDisabledBuilder struct{}
+
+func NewProtectedResourceDisabledBuilder() event2.PrimitiveEventBuilder {
+	return &protectedResourceDisabledBuilder{}
+}
+func (b *protectedResourceDisabledBuilder) Build(p *event2.Primitives) (event2.Event, error) {
+	return ProtectedResourceDisabled{BaseEvent: event2.FromPrimitivesBase(p)}, nil
+}
+
+type scopeEnabledBuilder struct{}
+
+func NewScopeEnabledBuilder() event2.PrimitiveEventBuilder { return &scopeEnabledBuilder{} }
+func (b *scopeEnabledBuilder) Build(p *event2.Primitives) (event2.Event, error) {
+	return ScopeEnabled{BaseEvent: event2.FromPrimitivesBase(p)}, nil
+}
+
+type scopeDisabledBuilder struct{}
+
+func NewScopeDisabledBuilder() event2.PrimitiveEventBuilder { return &scopeDisabledBuilder{} }
+func (b *scopeDisabledBuilder) Build(p *event2.Primitives) (event2.Event, error) {
+	return ScopeDisabled{BaseEvent: event2.FromPrimitivesBase(p)}, nil
+}
+
 type subscriptionCreatedBuilder struct{}
 
 func NewSubscriptionCreatedBuilder() event2.PrimitiveEventBuilder {

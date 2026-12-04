@@ -5,7 +5,6 @@ import (
 	"errors"
 
 	"github.com/isaac-olle/gas-backoffice/internal/bounded_contexts/backoffice/clients"
-	"github.com/isaac-olle/gas-backoffice/internal/bounded_contexts/backoffice/clients/domain_services"
 	"github.com/isaac-olle/gas-backoffice/internal/shared/app_errors"
 	ids2 "github.com/isaac-olle/gas-backoffice/internal/shared/domain/vo/ids"
 	securityevents "github.com/isaac-olle/gas-backoffice/internal/shared/events/security"
@@ -13,15 +12,13 @@ import (
 )
 
 type AddSecretOnClientSecretCreatedEventHandler struct {
-	clientFinder *domain_services.ClientFinder
-	repository   clients.Repository
+	repository clients.Repository
 }
 
 func NewAddSecretOnClientSecretCreatedEventHandler(
-	clientFinder *domain_services.ClientFinder,
 	repository clients.Repository,
 ) *AddSecretOnClientSecretCreatedEventHandler {
-	return &AddSecretOnClientSecretCreatedEventHandler{clientFinder: clientFinder, repository: repository}
+	return &AddSecretOnClientSecretCreatedEventHandler{repository: repository}
 }
 
 func (h *AddSecretOnClientSecretCreatedEventHandler) Handle(ctx context.Context, evt securityevents.ClientSecretCreated) error {
@@ -37,9 +34,12 @@ func (h *AddSecretOnClientSecretCreatedEventHandler) Handle(ctx context.Context,
 			WithDescription("invalid secret id in ClientSecretCreated event").WithCause(err, false)
 	}
 
-	client, err := h.clientFinder.Find(ctx, clientId)
+	client, err := h.repository.SearchById(ctx, clientId)
 	if err != nil {
-		return app_errors.AddTrace(err)
+		return app_errors.InternalError(clients.ErrClientNotFound).WithCause(err, false)
+	}
+	if client == nil {
+		return nil
 	}
 
 	client.AddSecretId(secretId)

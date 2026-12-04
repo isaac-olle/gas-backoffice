@@ -5,6 +5,12 @@ import "errors"
 // ErrAlreadyExists is returned when an insert conflicts with an existing id.
 var ErrAlreadyExists = errors.New("persistance: id already exists")
 
+// ErrAlreadyDeleted indicates that a soft deletion found no active row to change.
+var ErrAlreadyDeleted = errors.New("persistance: no active row to delete")
+
+// ErrParentUnavailable indicates that an insert found no active owner.
+var ErrParentUnavailable = errors.New("persistance: parent is missing or deleted")
+
 // ErrConcurrentModification is returned by a Repository.Save implementation
 // when an optimistic-concurrency check (a version column) detects that the
 // aggregate was modified by another writer since it was loaded. Infrastructure

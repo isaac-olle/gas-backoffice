@@ -59,7 +59,9 @@ import (
 	subscriptionCreate "github.com/isaac-olle/gas-backoffice/internal/bounded_contexts/backoffice/subscriptions/application/create"
 	subscriptionList "github.com/isaac-olle/gas-backoffice/internal/bounded_contexts/backoffice/subscriptions/application/list"
 	subscriptionRemoveMember "github.com/isaac-olle/gas-backoffice/internal/bounded_contexts/backoffice/subscriptions/application/remove_member"
+	subscriptionSoftDelete "github.com/isaac-olle/gas-backoffice/internal/bounded_contexts/backoffice/subscriptions/application/soft_delete"
 	subscriptionUpdateName "github.com/isaac-olle/gas-backoffice/internal/bounded_contexts/backoffice/subscriptions/application/update_name"
+	subscriptionDomainServices "github.com/isaac-olle/gas-backoffice/internal/bounded_contexts/backoffice/subscriptions/domain_services"
 	subscriptionInfra "github.com/isaac-olle/gas-backoffice/internal/bounded_contexts/backoffice/subscriptions/infrastructure"
 	userChangeName "github.com/isaac-olle/gas-backoffice/internal/bounded_contexts/backoffice/users/application/change_name"
 	userCreateTenant "github.com/isaac-olle/gas-backoffice/internal/bounded_contexts/backoffice/users/application/create_user"
@@ -142,7 +144,7 @@ func RegisterBackoffice(
 			evtBus,
 			clientProjectionFinder,
 			subscriptionAuthorizer)))
-	cmdBus.Register(scopeSoftDelete.CommandType, scopeSoftDelete.NewCommandHandler(scopeSoftDelete.NewService(scopeFinder, scopeRepo, subscriptionAuthorizer)))
+	cmdBus.Register(scopeSoftDelete.CommandType, scopeSoftDelete.NewCommandHandler(scopeSoftDelete.NewService(scopeFinder, scopeRepo, evtBus, subscriptionAuthorizer)))
 	cmdBus.Register(scopeHardDelete.CommandType, scopeHardDelete.NewCommandHandler(scopeHardDelete.NewService(scopeFinder, scopeRepo, evtBus, subscriptionAuthorizer)))
 	cmdBus.Register(scopeEnable.CommandType, scopeEnable.NewCommandHandler(scopeEnable.NewService(scopeFinder, scopeRepo, evtBus, subscriptionAuthorizer)))
 	cmdBus.Register(scopeDisable.CommandType, scopeDisable.NewCommandHandler(scopeDisable.NewService(scopeFinder, scopeRepo, evtBus, subscriptionAuthorizer)))
@@ -158,6 +160,9 @@ func RegisterBackoffice(
 	cmdBus.Register(subscriptionAddMember.CommandType, subscriptionAddMember.NewCommandHandler(subscriptionAddMember.NewService(subscriptionRepo, evtBus)))
 	cmdBus.Register(subscriptionRemoveMember.CommandType, subscriptionRemoveMember.NewCommandHandler(subscriptionRemoveMember.NewService(subscriptionRepo, evtBus)))
 	cmdBus.Register(subscriptionUpdateName.CommandType, subscriptionUpdateName.NewCommandHandler(subscriptionUpdateName.NewService(subscriptionRepo, evtBus)))
+	subscriptionFinder := subscriptionDomainServices.NewSubscriptionFinder(subscriptionRepo)
+	cmdBus.Register(subscriptionSoftDelete.CommandType,
+		subscriptionSoftDelete.NewCommandHandler(subscriptionSoftDelete.NewService(subscriptionFinder, subscriptionRepo, evtBus)))
 	cmdBus.Register(authLogout.CommandType, authLogout.NewCommandHandler(authLogout.NewService(sessionRepo)))
 
 	// identity providers
@@ -181,14 +186,16 @@ func RegisterBackoffice(
 	qryBus.Register(subscriptionList.QueryType, subscriptionList.NewQueryHandler(subscriptionList.NewService(subscriptionRepo)))
 
 	// event handlers
-	addKeyHandler := clientEventHandlers.NewAddKeyOnClientAssertionKeyCreatedEventHandler(clientFinder, clientRepo)
-	addSecretHandler := clientEventHandlers.NewAddSecretOnClientSecretCreatedEventHandler(clientFinder, clientRepo)
-	addAllowedScopeHandler := clientEventHandlers.NewAddAllowedScopeOnScopeClientAddedEventHandler(clientFinder, clientRepo)
-	removeAllowedScopeHandler := clientEventHandlers.NewRemoveAllowedScopeOnScopeClientRemovedEventHandler(clientFinder, clientRepo)
+	addKeyHandler := clientEventHandlers.NewAddKeyOnClientAssertionKeyCreatedEventHandler(clientRepo)
+	addSecretHandler := clientEventHandlers.NewAddSecretOnClientSecretCreatedEventHandler(clientRepo)
+	addAllowedScopeHandler := clientEventHandlers.NewAddAllowedScopeOnScopeClientAddedEventHandler(clientRepo)
+	removeAllowedScopeHandler := clientEventHandlers.NewRemoveAllowedScopeOnScopeClientRemovedEventHandler(clientRepo)
 	addScopeIdOnScopeCreated := prEventHandlers.NewAddScopeIdOnScopeCreatedEventHandler(prFinder, prRepo)
 	removeScopeIdOnScopeDeleted := prEventHandlers.NewRemoveScopeIdOnScopeDeletedEventHandler(prFinder, prRepo)
 	removeClientFromScopesOnClientDeleted := scopeEventHandlers.NewRemoveClientFromScopesOnClientDeletedEventHandler(scopeRepo, evtBus)
-	disableScopesOnPRDeleted := scopeEventHandlers.NewDisableScopesOnProtectedResourceDeletedEventHandler(scopeRepo, evtBus)
+	deleteScopesOnPRDeleted := scopeEventHandlers.NewSoftDeleteScopesOnProtectedResourceDeletedEventHandler(scopeRepo, evtBus)
+	deleteClientsOnSubscriptionDeleted := clientEventHandlers.NewSoftDeleteClientsOnSubscriptionDeletedEventHandler(clientRepo, evtBus)
+	deleteResourcesOnSubscriptionDeleted := prEventHandlers.NewSoftDeleteProtectedResourcesOnSubscriptionDeletedEventHandler(prRepo, evtBus)
 	subscriptionMemberProjection := subscriptionEventHandlers.NewMemberProjectionHandler(pool)
 
 	subsManager.AddInMemorySubscription(event2.NewInMemorySubscriber[security.ClientAssertionKeyCreated](addKeyHandler.Handle))
@@ -198,7 +205,9 @@ func RegisterBackoffice(
 	subsManager.AddInMemorySubscription(event2.NewInMemorySubscriber[backoffice.ScopeCreated](addScopeIdOnScopeCreated.Handle))
 	subsManager.AddInMemorySubscription(event2.NewInMemorySubscriber[backoffice.ScopeDeleted](removeScopeIdOnScopeDeleted.Handle))
 	subsManager.AddInMemorySubscription(event2.NewInMemorySubscriber[backoffice.ClientDeleted](removeClientFromScopesOnClientDeleted.Handle))
-	subsManager.AddInMemorySubscription(event2.NewInMemorySubscriber[backoffice.ProtectedResourceDeleted](disableScopesOnPRDeleted.Handle))
+	subsManager.AddInMemorySubscription(event2.NewInMemorySubscriber[backoffice.ProtectedResourceDeleted](deleteScopesOnPRDeleted.Handle))
+	subsManager.AddInMemorySubscription(event2.NewInMemorySubscriber[backoffice.SubscriptionDeleted](deleteClientsOnSubscriptionDeleted.Handle))
+	subsManager.AddInMemorySubscription(event2.NewInMemorySubscriber[backoffice.SubscriptionDeleted](deleteResourcesOnSubscriptionDeleted.Handle))
 	subsManager.AddInMemorySubscription(event2.NewInMemorySubscriber[backoffice.SubscriptionMemberAdded](subscriptionMemberProjection.Add))
 	subsManager.AddInMemorySubscription(event2.NewInMemorySubscriber[backoffice.SubscriptionMemberRemoved](subscriptionMemberProjection.Remove))
 

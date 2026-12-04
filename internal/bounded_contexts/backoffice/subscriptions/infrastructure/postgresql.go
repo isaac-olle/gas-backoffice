@@ -44,7 +44,8 @@ func (r *PostgresRepository) save(ctx context.Context, q pginfra.Querier, aggreg
 	}
 	err := q.QueryRow(ctx, `INSERT INTO backoffice.subscriptions (id,name,owner_id,is_system,version,author_id,author_role)
 		VALUES ($1,$2,$3,$4,$5,$6,$7) ON CONFLICT (id) DO UPDATE SET name=EXCLUDED.name, is_system=EXCLUDED.is_system, version=EXCLUDED.version+1
-		WHERE backoffice.subscriptions.version=EXCLUDED.version RETURNING version`, p.Id, p.Name, p.OwnerId, p.IsSystem, p.Version, authorId, authorRole).Scan(new(int))
+		WHERE backoffice.subscriptions.version=EXCLUDED.version AND backoffice.subscriptions.deleted_at IS NULL
+		RETURNING version`, p.Id, p.Name, p.OwnerId, p.IsSystem, p.Version, authorId, authorRole).Scan(new(int))
 	if errors.Is(err, pgx.ErrNoRows) {
 		return persistance.ErrConcurrentModification
 	}
@@ -81,6 +82,19 @@ func (r *PostgresRepository) SearchById(ctx context.Context, id ids.Subscription
 		p.Members = append(p.Members, subscriptions.MembershipPrimitives{UserId: userId, SubscriptionRole: memberRoles[i]})
 	}
 	return subscriptions.FromPrimitives(p)
+}
+
+func (r *PostgresRepository) SoftDelete(ctx context.Context, subscription *subscriptions.Subscription) error {
+	p := subscription.ToPrimitives()
+	tag, err := r.postgres.Exec(ctx, `UPDATE backoffice.subscriptions SET deleted_at = NOW(), version = version + 1
+		WHERE id = $1 AND version = $2 AND deleted_at IS NULL`, p.Id, p.Version)
+	if err != nil {
+		return err
+	}
+	if tag.RowsAffected() == 0 {
+		return persistance.ErrConcurrentModification
+	}
+	return nil
 }
 
 func (r *PostgresRepository) List(ctx context.Context, subscriptionIds []ids.SubscriptionId, all bool) ([]subscriptions.Summary, error) {

@@ -289,3 +289,5 @@ func (c *Client) AddAllowedScope(scopeId ids.ScopeId) {
 func (c *Client) RemoveAllowedScope(scopeId ids.ScopeId) {
 	c.allowedScopes.Remove(scopeId)
 }
+
+func (c *Client) Id() ids.ClientId { return c.id }

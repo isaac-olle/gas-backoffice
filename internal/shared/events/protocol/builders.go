@@ -4,6 +4,20 @@ import (
 	event2 "github.com/isaac-olle/gas-backoffice/internal/shared/buses/event"
 )
 
+type clientCredentialsSessionCreatedBuilder struct{}
+
+func NewClientCredentialsSessionCreatedBuilder() event2.PrimitiveEventBuilder {
+	return &clientCredentialsSessionCreatedBuilder{}
+}
+func (b *clientCredentialsSessionCreatedBuilder) Build(p *event2.Primitives) (event2.Event, error) {
+	return ClientCredentialsSessionCreated{
+		ClientID:  str(p.Data, "client_id"),
+		UserId:    str(p.Data, "user_id"),
+		Scope:     str(p.Data, "scope"),
+		BaseEvent: event2.FromPrimitivesBase(p),
+	}, nil
+}
+
 // ── Session ───────────────────────────────────────────────────────────────
 
 type sessionCreatedBuilder struct{}

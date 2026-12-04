@@ -33,10 +33,11 @@ func (r *PostgresClientAssertionKeyRepository) Insert(ctx context.Context, cak *
 	authorId, authorRole := authorPrimitives(ctx)
 	query := `
 		INSERT INTO security.client_assertion_keys (id, client_id, subscription_id, algorithm, public_key, author_id, author_role)
-		VALUES ($1, $2, $3, $4, $5, $6, $7)
-		ON CONFLICT (id) DO NOTHING
+		SELECT $1, $2, $3, $4, $5, $6, $7 FROM active_parent
 	`
-	return r.postgres.Insert(ctx, query, p.Id, p.ClientId, p.SubscriptionId, p.Algorithm, p.PublicKey, authorId, authorRole)
+	return r.postgres.InsertWithActiveParent(ctx,
+		`SELECT 1 FROM backoffice.clients WHERE id = $2 AND subscription_id = $3 AND deleted_at IS NULL FOR SHARE`,
+		query, p.Id, p.ClientId, p.SubscriptionId, p.Algorithm, p.PublicKey, authorId, authorRole)
 }
 
 func (r *PostgresClientAssertionKeyRepository) SearchById(ctx context.Context, id ids2.ClientAssertionKeyId) (*client_assertion_keys.ClientAssertionKey, error) {
@@ -44,13 +45,21 @@ func (r *PostgresClientAssertionKeyRepository) SearchById(ctx context.Context, i
 	return r.postgres.Find(ctx, query, r.fromRow, id.String())
 }
 
-func (r *PostgresClientAssertionKeyRepository) Matching(ctx context.Context, _ criteria.Criteria) ([]*client_assertion_keys.ClientAssertionKey, error) {
-	return nil, fmt.Errorf("not implemented")
+func (r *PostgresClientAssertionKeyRepository) Matching(ctx context.Context, c criteria.Criteria) ([]*client_assertion_keys.ClientAssertionKey, error) {
+	where, args, err := c.ToPostgresql(1)
+	if err != nil {
+		return nil, err
+	}
+	query := "SELECT id, client_id, subscription_id, algorithm, public_key FROM security.client_assertion_keys WHERE deleted_at IS NULL"
+	if where != "" {
+		query += " AND " + where
+	}
+	return r.postgres.FindMany(ctx, query, r.fromRow, args...)
 }
 
 func (r *PostgresClientAssertionKeyRepository) SoftDelete(ctx context.Context, id ids2.ClientAssertionKeyId) error {
 	query := `UPDATE security.client_assertion_keys SET deleted_at = NOW() WHERE id = $1 AND deleted_at IS NULL`
-	return r.postgres.Delete(ctx, query, id.String())
+	return r.postgres.SoftDelete(ctx, query, id.String())
 }
 
 func (r *PostgresClientAssertionKeyRepository) HardDelete(ctx context.Context, id ids2.ClientAssertionKeyId) error {

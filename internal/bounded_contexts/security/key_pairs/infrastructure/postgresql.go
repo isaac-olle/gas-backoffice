@@ -29,7 +29,6 @@ func NewPostgresKeyPairRepository(db *pgxpool.Pool, encrypter persistance.Encryp
 
 const insertKeyPair = `
 		INSERT INTO security.key_pairs (id, protected_resource_id, algorithm, public_key, private_key, author_id, author_role)
-		VALUES ($1, $2, $3, $4, $5, $6, $7)
 	`
 
 func (r *PostgresKeyPairRepository) Insert(ctx context.Context, keyPair *key_pairs.KeyPair) error {
@@ -37,11 +36,14 @@ func (r *PostgresKeyPairRepository) Insert(ctx context.Context, keyPair *key_pai
 	if err != nil {
 		return err
 	}
-	return r.postgres.Insert(ctx, insertKeyPair+" ON CONFLICT (id) DO NOTHING", args...)
+	return r.postgres.InsertWithActiveParent(ctx,
+		`SELECT 1 FROM backoffice.protected_resources WHERE id = $2 AND deleted_at IS NULL FOR SHARE`,
+		insertKeyPair+" SELECT $1, $2, $3, $4, $5, $6, $7 FROM active_parent", args...)
 }
 
 func (r *PostgresKeyPairRepository) Save(ctx context.Context, keyPair *key_pairs.KeyPair) error {
 	query := insertKeyPair + `
+		VALUES ($1, $2, $3, $4, $5, $6, $7)
 		ON CONFLICT (id) DO UPDATE SET
 			protected_resource_id = EXCLUDED.protected_resource_id,
 			algorithm = EXCLUDED.algorithm,
@@ -75,13 +77,30 @@ func (r *PostgresKeyPairRepository) SearchByProtectedResourceId(ctx context.Cont
 	return r.postgres.Find(ctx, query, r.fromRow, id.String())
 }
 
-func (r *PostgresKeyPairRepository) Matching(ctx context.Context, _ criteria.Criteria) ([]*key_pairs.KeyPair, error) {
-	return nil, fmt.Errorf("not implemented")
+func (r *PostgresKeyPairRepository) SearchActiveProtectedResource(ctx context.Context, id ids.ProtectedResourceId) (bool, error) {
+	const query = `SELECT EXISTS (SELECT 1 FROM backoffice.protected_resources WHERE id = $1 AND deleted_at IS NULL)`
+	var active bool
+	if err := r.postgres.QueryRow(ctx, query, id.String()).Scan(&active); err != nil {
+		return false, fmt.Errorf("search active protected resource: %w", err)
+	}
+	return active, nil
+}
+
+func (r *PostgresKeyPairRepository) Matching(ctx context.Context, c criteria.Criteria) ([]*key_pairs.KeyPair, error) {
+	where, args, err := c.ToPostgresql(1)
+	if err != nil {
+		return nil, err
+	}
+	query := "SELECT id, protected_resource_id, algorithm, public_key, private_key FROM security.key_pairs WHERE deleted_at IS NULL"
+	if where != "" {
+		query += " AND " + where
+	}
+	return r.postgres.FindMany(ctx, query, r.fromRow, args...)
 }
 
 func (r *PostgresKeyPairRepository) SoftDelete(ctx context.Context, id ids.KeyPairId) error {
 	query := `UPDATE security.key_pairs SET deleted_at = NOW() WHERE id = $1 AND deleted_at IS NULL`
-	return r.postgres.Delete(ctx, query, id.String())
+	return r.postgres.SoftDelete(ctx, query, id.String())
 }
 
 func (r *PostgresKeyPairRepository) HardDelete(ctx context.Context, id ids.KeyPairId) error {

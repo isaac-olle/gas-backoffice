@@ -36,7 +36,7 @@ func TestAddScopeIdOnScopeCreated(t *testing.T) {
 
 		evt := newScopeCreated(scopeId.String(), prId.String())
 
-		repo.EXPECT().SearchById(mock.Anything, prId).Return(pr, nil)
+		repo.EXPECT().SearchByIdIncludingDeleted(mock.Anything, prId).Return(pr, false, nil)
 		repo.EXPECT().Save(mock.Anything, pr).Return(nil)
 
 		require.NoError(t, newHandler(repo).Handle(context.Background(), evt))
@@ -60,10 +60,17 @@ func TestAddScopeIdOnScopeCreated(t *testing.T) {
 			wantCode: protected_resources.ErrProtectedResourceNotFound,
 		},
 		{
-			desc: "fails when protected resource does not exist",
+			desc: "skips a soft-deleted protected resource",
 			evt:  newScopeCreated(ids2.NewScopeId().String(), ids2.NewProtectedResourceId().String()),
 			setupRepo: func(repo *prmocks.MockRepository) {
-				repo.EXPECT().SearchById(mock.Anything, mock.Anything).Return(nil, nil)
+				repo.EXPECT().SearchByIdIncludingDeleted(mock.Anything, mock.Anything).Return(aPRForEventHandlers(t, ids2.NewSubscriptionId()), true, nil)
+			},
+		},
+		{
+			desc: "reports a physically missing protected resource",
+			evt:  newScopeCreated(ids2.NewScopeId().String(), ids2.NewProtectedResourceId().String()),
+			setupRepo: func(repo *prmocks.MockRepository) {
+				repo.EXPECT().SearchByIdIncludingDeleted(mock.Anything, mock.Anything).Return(nil, false, nil)
 			},
 			wantCode: protected_resources.ErrProtectedResourceNotFound,
 		},
@@ -71,7 +78,7 @@ func TestAddScopeIdOnScopeCreated(t *testing.T) {
 			desc: "maps concurrent modification to conflict",
 			evt:  newScopeCreated(ids2.NewScopeId().String(), ids2.NewProtectedResourceId().String()),
 			setupRepo: func(repo *prmocks.MockRepository) {
-				repo.EXPECT().SearchById(mock.Anything, mock.Anything).Return(aPRForEventHandlers(t, ids2.NewSubscriptionId()), nil)
+				repo.EXPECT().SearchByIdIncludingDeleted(mock.Anything, mock.Anything).Return(aPRForEventHandlers(t, ids2.NewSubscriptionId()), false, nil)
 				repo.EXPECT().Save(mock.Anything, mock.Anything).Return(persistance.ErrConcurrentModification)
 			},
 			wantCode: protected_resources.ErrProtectedResourceConcurrentModification,
@@ -80,7 +87,7 @@ func TestAddScopeIdOnScopeCreated(t *testing.T) {
 			desc: "wraps repository save failure",
 			evt:  newScopeCreated(ids2.NewScopeId().String(), ids2.NewProtectedResourceId().String()),
 			setupRepo: func(repo *prmocks.MockRepository) {
-				repo.EXPECT().SearchById(mock.Anything, mock.Anything).Return(aPRForEventHandlers(t, ids2.NewSubscriptionId()), nil)
+				repo.EXPECT().SearchByIdIncludingDeleted(mock.Anything, mock.Anything).Return(aPRForEventHandlers(t, ids2.NewSubscriptionId()), false, nil)
 				repo.EXPECT().Save(mock.Anything, mock.Anything).Return(fmt.Errorf("db error"))
 			},
 			wantCode: protected_resources.ErrProtectedResourceNotSaved,
@@ -95,6 +102,10 @@ func TestAddScopeIdOnScopeCreated(t *testing.T) {
 				tc.setupRepo(repo)
 			}
 			err := newHandler(repo).Handle(context.Background(), tc.evt)
+			if tc.wantCode == "" {
+				require.NoError(t, err)
+				return
+			}
 			assertErrCode(t, err, tc.wantCode)
 		})
 	}

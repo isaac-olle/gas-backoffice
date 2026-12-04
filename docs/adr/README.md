@@ -2,3 +2,7 @@
 
 - [ADR-001 — Make aggregate creation atomic](0001-make-aggregate-creation-atomic.md) · Accepted
 - [ADR-002 — Guard aggregate updates with optimistic concurrency](0002-guard-updates-with-optimistic-concurrency.md) · Accepted
+- [ADR-003 — Acknowledge outbox events after delivery](0003-acknowledge-outbox-events-after-delivery.md) · Accepted
+- [ADR-004 — Cascade soft deletes with domain events](0004-cascade-soft-deletes-with-domain-events.md) · Accepted
+- [ADR-005 — Set backoffice access for users and subscriptions](0005-set-backoffice-user-and-subscription-access.md) · Accepted
+- [ADR-006 — Keep the outbox as an outgoing buffer](0006-keep-outbox-as-an-outgoing-buffer.md) · Accepted

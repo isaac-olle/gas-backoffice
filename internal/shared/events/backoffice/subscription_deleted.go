@@ -1,0 +1,22 @@
+package backoffice
+
+import (
+	"github.com/isaac-olle/gas-backoffice/internal/shared/buses/event"
+	"github.com/isaac-olle/gas-backoffice/internal/shared/domain/aggregate"
+)
+
+const SubscriptionDeletedType event.Type = "backoffice.subscription.deleted"
+
+type SubscriptionDeleted struct{ event.BaseEvent }
+
+func NewSubscriptionDeleted(id string) SubscriptionDeleted {
+	return SubscriptionDeleted{BaseEvent: event.NewEvent(id, SubscriptionDeletedType, false, nil, aggregate.Name("backoffice.subscription"))}
+}
+
+type subscriptionDeletedBuilder struct{}
+
+func NewSubscriptionDeletedBuilder() event.PrimitiveEventBuilder { return subscriptionDeletedBuilder{} }
+
+func (subscriptionDeletedBuilder) Build(p *event.Primitives) (event.Event, error) {
+	return SubscriptionDeleted{BaseEvent: event.FromPrimitivesBase(p)}, nil
+}

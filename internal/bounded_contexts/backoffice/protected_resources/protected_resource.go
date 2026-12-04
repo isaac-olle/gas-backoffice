@@ -201,3 +201,5 @@ func (pr *ProtectedResource) EnsureOwnership(subscriptionIds []ids2.Subscription
 	return app_errors.ForbiddenError(ErrInvalidOwnership).
 		WithDescription("resource does not belong to an accessible subscription")
 }
+
+func (pr *ProtectedResource) Id() ids2.ProtectedResourceId { return pr.id }

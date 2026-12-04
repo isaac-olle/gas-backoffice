@@ -2,11 +2,13 @@ package modules
 
 import (
 	"github.com/isaac-olle/gas-backoffice/internal/bounded_contexts/security/_shared/client_projection/infrastructure"
+	clientAssertionKeyEventHandlers "github.com/isaac-olle/gas-backoffice/internal/bounded_contexts/security/client_assertion_keys/application/_event_handlers"
 	clientAssertionKeyCreate "github.com/isaac-olle/gas-backoffice/internal/bounded_contexts/security/client_assertion_keys/application/create"
 	clientAssertionKeyHardDelete "github.com/isaac-olle/gas-backoffice/internal/bounded_contexts/security/client_assertion_keys/application/hard_delete"
 	clientVerifyAssertion "github.com/isaac-olle/gas-backoffice/internal/bounded_contexts/security/client_assertion_keys/application/verify_assertion"
 	clientAssertionKeyDomainServices "github.com/isaac-olle/gas-backoffice/internal/bounded_contexts/security/client_assertion_keys/domain_services"
 	clientAssertionKeyInfra "github.com/isaac-olle/gas-backoffice/internal/bounded_contexts/security/client_assertion_keys/infrastructure"
+	clientSecretEventHandlers "github.com/isaac-olle/gas-backoffice/internal/bounded_contexts/security/client_secrets/application/_event_handlers"
 	clientSecretCreate "github.com/isaac-olle/gas-backoffice/internal/bounded_contexts/security/client_secrets/application/create"
 	clientSecretHardDelete "github.com/isaac-olle/gas-backoffice/internal/bounded_contexts/security/client_secrets/application/hard_delete"
 	clientSecretVerify "github.com/isaac-olle/gas-backoffice/internal/bounded_contexts/security/client_secrets/application/verify_secret"
@@ -76,6 +78,12 @@ func RegisterSecurity(
 	qryBus.Register(generateJwtByPrId.QueryType, generateJwtByPrId.NewQueryHandler(generateJwtByPrId.NewService(keyPairFinder, keyPairTokenGenerator)))
 	qryBus.Register(verifyJwt.QueryType, verifyJwt.NewQueryHandler(verifyJwt.NewService(keyPairFinder, keyPairTokenVerifier, keyPairJwtDecoder)))
 
-	createKeyPairOnPRCreated := keyPairEventHandlers.NewCreateKeyPairOnProtectedResourceCreatedEventHandler(createKeyPairService)
+	createKeyPairOnPRCreated := keyPairEventHandlers.NewCreateKeyPairOnProtectedResourceCreatedEventHandler(keyPairRepo, createKeyPairService)
 	subsManager.AddInMemorySubscription(event2.NewInMemorySubscriber[backofficeEvents.ProtectedResourceCreated](createKeyPairOnPRCreated.Handle))
+	deleteKeyPairs := keyPairEventHandlers.NewSoftDeleteKeyPairsOnProtectedResourceDeletedEventHandler(keyPairRepo, evtBus)
+	deleteSecrets := clientSecretEventHandlers.NewSoftDeleteClientSecretsOnClientDeletedEventHandler(clientSecretRepo, evtBus)
+	deleteAssertionKeys := clientAssertionKeyEventHandlers.NewSoftDeleteClientAssertionKeysOnClientDeletedEventHandler(clientAssertionKeyRepo, evtBus)
+	subsManager.AddInMemorySubscription(event2.NewInMemorySubscriber[backofficeEvents.ProtectedResourceDeleted](deleteKeyPairs.Handle))
+	subsManager.AddInMemorySubscription(event2.NewInMemorySubscriber[backofficeEvents.ClientDeleted](deleteSecrets.Handle))
+	subsManager.AddInMemorySubscription(event2.NewInMemorySubscriber[backofficeEvents.ClientDeleted](deleteAssertionKeys.Handle))
 }

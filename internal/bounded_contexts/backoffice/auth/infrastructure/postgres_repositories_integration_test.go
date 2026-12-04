@@ -122,7 +122,11 @@ func TestIntegrationPostgresUserProjectionRepository(t *testing.T) {
 	assert.Empty(t, memberships)
 	projection, err = repo.FindByEmail(ctx, email)
 	require.NoError(t, err)
-	assert.Equal(t, []vo.SubscriptionMembership{membership}, projection.Memberships)
+	assert.Empty(t, projection.Memberships)
+	assert.Empty(t, projection.SubscriptionIds)
+	var cachedMemberships int
+	require.NoError(t, pool.QueryRow(ctx, `SELECT jsonb_array_length(memberships) FROM backoffice.users WHERE id = $1`, id.String()).Scan(&cachedMemberships))
+	assert.Equal(t, 1, cachedMemberships)
 
 	require.NoError(t, userRepo.SoftDelete(ctx, id))
 	role, memberships, err = repo.FindCurrentAuthorization(ctx, id)

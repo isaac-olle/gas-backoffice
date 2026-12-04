@@ -44,6 +44,11 @@ func TestIntegrationPostgresProtectedResourceRepository(t *testing.T) {
 	assert.Equal(t, "https://api.example.com", loaded.ToPrimitives().URL)
 	assert.Equal(t, []string{scopeID.String()}, loaded.ToPrimitives().ScopeIds)
 
+	loaded, isDeleted, err := repo.SearchByIdIncludingDeleted(ctx, id)
+	require.NoError(t, err)
+	require.NotNil(t, loaded)
+	assert.False(t, isDeleted)
+
 	matched, err := repo.Matching(ctx, criteria.Criteria{Filters: []criteria.Filter{{Field: "id", Operator: criteria.Equals, Value: id.String()}}})
 	require.NoError(t, err)
 	require.Len(t, matched, 1)
@@ -53,4 +58,14 @@ func TestIntegrationPostgresProtectedResourceRepository(t *testing.T) {
 	deleted, err := repo.SearchById(ctx, id)
 	require.NoError(t, err)
 	assert.Nil(t, deleted)
+
+	loaded, isDeleted, err = repo.SearchByIdIncludingDeleted(ctx, id)
+	require.NoError(t, err)
+	require.NotNil(t, loaded)
+	assert.True(t, isDeleted)
+
+	missing, isDeleted, err := repo.SearchByIdIncludingDeleted(ctx, ids.NewProtectedResourceId())
+	require.NoError(t, err)
+	assert.Nil(t, missing)
+	assert.False(t, isDeleted)
 }

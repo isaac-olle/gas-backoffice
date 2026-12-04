@@ -103,6 +103,8 @@ v2/tests/{unit,integration}/, v2/tests/support.py
 - A reaction that changes another aggregate goes through the normal cycle: **Finder → behavior method →
   `Repository.Save()`** with the optimistic version check. Never a raw `UPDATE`/`array_append` that skips
   `Save`.
+- Cascading soft deletes are handled by each child's module. Record the child's deletion event and persist
+  the soft delete before publishing. See [ADR-004](docs/adr/0004-cascade-soft-deletes-with-domain-events.md).
 - **Iqana:** `Report` is the parent of the steps of the `step` module. `Report.steps` (the `Steps` VO) is
   that projection, fed only by step events through `RecordStep`; the `steps` collection is the source of
   truth. `FileAnalysis` is a VO inside the FileAnalyzer step, not a child aggregate.
@@ -149,8 +151,8 @@ v2/tests/{unit,integration}/, v2/tests/support.py
 - **The order inside a service is always new → get → check → set → publish:**
   1. **new:** build the typed values from the command's raw input (`ids.NewScopeIdFromString`, VOs). A bad
      input is a `BadRequestError`.
-  2. **get:** load what is needed through Finders (never the repository directly for a single aggregate).
-     Load each aggregate **once** per request.
+  2. **get:** use a Finder when the use case requires a single aggregate to exist. Use the repository's
+     `SearchById` directly when a missing row is an expected result. Load each aggregate **once** per request.
   3. **check:** authorization (`authorizer.Check(aggregate, cmd.author)`) and cross-aggregate invariants
      (`scope.EnsureClientSubscription(...)`, duplicate-name checkers).
   4. **set:** call the aggregate's behavior method (or `NewXxx` on create).
@@ -165,7 +167,8 @@ v2/tests/{unit,integration}/, v2/tests/support.py
 - Protected use cases receive the `Author` explicitly in the command/query; the handler takes it from the
   authenticated context. The service does not read it from a hidden context value.
 - Inject Finders (`domain_services/<aggregate>_finder.go`): they do `SearchById`, map a nil result to a
-  typed `NotFoundError` and wrap infrastructure errors.
+  typed `NotFoundError` and wrap infrastructure errors. Event handlers return Finder errors to the consumer,
+  which records failed deliveries through `FailedEventsRepository`.
 
 ## 7. CQRS: commands, queries and execution
 
@@ -206,9 +209,12 @@ v2/tests/{unit,integration}/, v2/tests/support.py
 - How it works in the reference: a `TransactionalCommandBus` wraps every command in a `UnitOfWork`. The
   event bus the services use is the outbox `EventBus`: `Publish` inserts the events into
   `events.outbox_event_bus` inside the same transaction as the aggregate write, so both commit or neither
-  does. An outbox `Consumer` polls pending rows (`FOR UPDATE SKIP LOCKED`, then deletes them), rebuilds each
-  typed event with the `BuilderRegistry`, puts the original author back into the context and dispatches it to
-  the `InMemoryEventBus` (a worker pool). An audit subscriber records every event.
+  does. The outbox repository locks one pending row with `FOR UPDATE SKIP LOCKED` and passes the full
+  message to the consumer. The consumer rebuilds the event with the `BuilderRegistry`, restores the author
+  and runs subscribers within a savepoint. Successful subscriber writes and outbox removal commit together.
+  On failure, the consumer rolls back subscriber writes and stores the original message and error through
+  `FailedEventsRepository`. The failed record and outbox removal commit together. The consumer processes
+  outgoing rows only. See [ADR-006](docs/adr/0006-keep-outbox-as-an-outgoing-buffer.md).
 - Use it when an event must not be lost or published without its write.
 
 ## 10. Repositories
@@ -226,8 +232,10 @@ v2/tests/{unit,integration}/, v2/tests/support.py
   affected returns `persistance.ErrConcurrentModification`. The user repository checks the version on the
   update branch of its existing upsert. Add optimistic concurrency when a repository has competing
   read → modify → write operations. See [ADR-002](docs/adr/0002-guard-updates-with-optimistic-concurrency.md).
-- Reads map rows to `XxxPrimitives` and call `FromPrimitives`. Soft delete sets `deleted_at`; every read
-  filters `deleted_at IS NULL`.
+- Reads map rows to `XxxPrimitives` and call `FromPrimitives`. Every standard SQL search on a table with
+  soft deletion filters `deleted_at IS NULL`. When a search needs to distinguish an absent row from a
+  soft-deleted row, expose an explicit lookup that includes deleted rows and returns
+  `deleted_at IS NOT NULL AS is_deleted`. Use a Finder for required rows. See [ADR-004](docs/adr/0004-cascade-soft-deletes-with-domain-events.md).
 - `criteria.Criteria{Filters: ...}` expresses filters; `ToPostgresql` validates field names.
 - The infrastructure returns raw errors (`fmt.Errorf`); the service wraps them.
 - **Iqana:** MongoDB. `ReportRepository` (write side, `save`/`get`) and `ReportQueries` (read side the API

@@ -1,6 +1,9 @@
 package event
 
-import "context"
+import (
+	"context"
+	"encoding/json"
+)
 
 type Bus interface {
 	Publish(context.Context, []Event)
@@ -12,5 +15,10 @@ type AuditRepository interface {
 
 type OutboxRepository interface {
 	Save(ctx context.Context, events []Event) error
-	PullPending(ctx context.Context, limit int) ([]*Primitives, error)
+	// ConsumeNext supplies the row metadata and original payload, then removes the row on success.
+	ConsumeNext(ctx context.Context, consume func(context.Context, Primitives, json.RawMessage) error) (bool, error)
+}
+
+type FailedEventsRepository interface {
+	RecordFailure(ctx context.Context, metadata Primitives, payload json.RawMessage, cause error) error
 }

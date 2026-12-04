@@ -59,6 +59,9 @@ func (s *Service) Create(ctx context.Context, cmd *Command) error {
 	}
 
 	if err = s.repository.Insert(ctx, cs); err != nil {
+		if errors.Is(err, persistance.ErrParentUnavailable) {
+			return app_errors.NotFoundError(client_secrets.ErrClientSecretNotSaved).WithDescription("active client not found")
+		}
 		if errors.Is(err, persistance.ErrAlreadyExists) {
 			return app_errors.ConflictError(client_secrets.ErrClientSecretNotSaved).
 				WithDescription("id already exists")

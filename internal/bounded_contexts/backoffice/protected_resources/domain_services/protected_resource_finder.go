@@ -31,3 +31,17 @@ func (f *ProtectedResourceFinder) Find(ctx context.Context, id ids.ProtectedReso
 	}
 	return pr, nil
 }
+
+func (f *ProtectedResourceFinder) FindIncludingDeleted(ctx context.Context, id ids.ProtectedResourceId) (*protected_resources.ProtectedResource, bool, error) {
+	resource, isDeleted, err := f.repository.SearchByIdIncludingDeleted(ctx, id)
+	if err != nil {
+		return nil, false, app_errors.InternalError(protected_resources.ErrProtectedResourceNotFound).
+			WithDescription("error searching protected resource").WithCause(err, false)
+	}
+	if resource == nil {
+		return nil, false, app_errors.NotFoundError(protected_resources.ErrProtectedResourceNotFound).
+			WithDescription("protected resource not found").
+			WithDetails(map[string]any{"protected_resource_id": id.String()})
+	}
+	return resource, isDeleted, nil
+}

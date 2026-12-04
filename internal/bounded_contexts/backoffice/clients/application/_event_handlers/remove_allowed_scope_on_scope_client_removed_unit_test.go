@@ -11,7 +11,6 @@ import (
 
 	"github.com/isaac-olle/gas-backoffice/internal/bounded_contexts/backoffice/clients"
 	event_handlers "github.com/isaac-olle/gas-backoffice/internal/bounded_contexts/backoffice/clients/application/_event_handlers"
-	"github.com/isaac-olle/gas-backoffice/internal/bounded_contexts/backoffice/clients/domain_services"
 	clientmocks "github.com/isaac-olle/gas-backoffice/internal/bounded_contexts/backoffice/clients/mocks"
 	"github.com/isaac-olle/gas-backoffice/internal/shared/app_errors"
 	ids2 "github.com/isaac-olle/gas-backoffice/internal/shared/domain/vo/ids"
@@ -23,7 +22,7 @@ func TestRemoveAllowedScopeOnScopeClientRemoved(t *testing.T) {
 	t.Parallel()
 
 	newHandler := func(repo *clientmocks.MockRepository) *event_handlers.RemoveAllowedScopeOnScopeClientRemovedEventHandler {
-		return event_handlers.NewRemoveAllowedScopeOnScopeClientRemovedEventHandler(domain_services.NewClientFinder(repo), repo)
+		return event_handlers.NewRemoveAllowedScopeOnScopeClientRemovedEventHandler(repo)
 	}
 
 	t.Run("removes scope id from client allowed scopes and saves it", func(t *testing.T) {
@@ -61,12 +60,11 @@ func TestRemoveAllowedScopeOnScopeClientRemoved(t *testing.T) {
 			wantCode: clients.ErrClientNotFound,
 		},
 		{
-			desc: "fails when client does not exist",
+			desc: "skips a missing client",
 			evt:  backofficeevents.NewScopeClientRemoved(ids2.NewScopeId().String(), ids2.NewClientId().String()),
 			setupRepo: func(repo *clientmocks.MockRepository) {
 				repo.EXPECT().SearchById(mock.Anything, mock.Anything).Return(nil, nil)
 			},
-			wantCode: clients.ErrClientNotFound,
 		},
 		{
 			desc: "maps concurrent modification to conflict",
@@ -96,6 +94,10 @@ func TestRemoveAllowedScopeOnScopeClientRemoved(t *testing.T) {
 				tc.setupRepo(repo)
 			}
 			err := newHandler(repo).Handle(context.Background(), tc.evt)
+			if tc.wantCode == "" {
+				require.NoError(t, err)
+				return
+			}
 			assertErrCode(t, err, tc.wantCode)
 		})
 	}

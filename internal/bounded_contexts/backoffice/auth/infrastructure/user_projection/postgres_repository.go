@@ -19,6 +19,15 @@ type UserProjectionRepository struct {
 	postgres *infrastructure.PostgresRepository[*user_projection.UserProjection]
 }
 
+const currentMemberships = `COALESCE((
+	SELECT jsonb_agg(jsonb_build_object(
+		'subscription_id', m.subscription_id, 'subscription_role', m.subscription_role
+	) ORDER BY m.subscription_id)
+	FROM backoffice.subscription_members m
+	JOIN backoffice.subscriptions s ON s.id = m.subscription_id AND s.deleted_at IS NULL
+	WHERE m.user_id = u.id
+), '[]'::jsonb)`
+
 func NewUserProjectionRepository(db *pgxpool.Pool) *UserProjectionRepository {
 	return &UserProjectionRepository{
 		postgres: infrastructure.NewPostgresRepository[*user_projection.UserProjection](db),
@@ -27,7 +36,8 @@ func NewUserProjectionRepository(db *pgxpool.Pool) *UserProjectionRepository {
 
 func (r *UserProjectionRepository) FindByEmail(ctx context.Context, email string) (*user_projection.UserProjection, error) {
 	query := `
-		SELECT u.id, u.email, u.system_role, CASE WHEN u.system_role = 'system_administrator' THEN u.id ELSE u.author_id END AS admin_id, u.subscription_ids, u.memberships
+		SELECT u.id, u.email, u.system_role,
+			CASE WHEN u.system_role = 'system_administrator' THEN u.id ELSE u.author_id END AS admin_id, ` + currentMemberships + `
 		FROM backoffice.users u
 		WHERE u.email = $1 AND u.deleted_at IS NULL
 	`
@@ -37,14 +47,7 @@ func (r *UserProjectionRepository) FindByEmail(ctx context.Context, email string
 func (r *UserProjectionRepository) FindCurrentAuthorization(ctx context.Context, userID ids.UserId) (vo.Role, []vo.SubscriptionMembership, error) {
 	// TODO: Measure this query under load. Reading memberships on every token refresh could become a bottleneck.
 	query := `
-		SELECT u.system_role, COALESCE((
-			SELECT jsonb_agg(jsonb_build_object(
-				'subscription_id', m.subscription_id, 'subscription_role', m.subscription_role
-			) ORDER BY m.subscription_id)
-			FROM backoffice.subscription_members m
-			JOIN backoffice.subscriptions s ON s.id = m.subscription_id AND s.deleted_at IS NULL
-			WHERE m.user_id = u.id
-		), '[]'::jsonb)
+		SELECT u.system_role, ` + currentMemberships + `
 		FROM backoffice.users u
 		WHERE u.id = $1 AND u.deleted_at IS NULL
 	`
@@ -71,7 +74,7 @@ func (r *UserProjectionRepository) FindCurrentAuthorization(ctx context.Context,
 func (r *UserProjectionRepository) fromRow(row pgx.Row) (*user_projection.UserProjection, error) {
 	var p user_projection.UserProjection
 	var memberships []byte
-	err := row.Scan(&p.UserId, &p.Email, &p.SystemRole, &p.AdminId, &p.SubscriptionIds, &memberships)
+	err := row.Scan(&p.UserId, &p.Email, &p.SystemRole, &p.AdminId, &memberships)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, fmt.Errorf("no user found for that email")
 	}
@@ -80,6 +83,10 @@ func (r *UserProjectionRepository) fromRow(row pgx.Row) (*user_projection.UserPr
 	}
 	if err = json.Unmarshal(memberships, &p.Memberships); err != nil {
 		return nil, fmt.Errorf("unmarshal memberships: %w", err)
+	}
+	p.SubscriptionIds = make([]string, 0, len(p.Memberships))
+	for _, membership := range p.Memberships {
+		p.SubscriptionIds = append(p.SubscriptionIds, membership.SubscriptionId.String())
 	}
 	return &p, nil
 }

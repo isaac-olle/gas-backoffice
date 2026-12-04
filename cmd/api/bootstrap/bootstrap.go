@@ -12,7 +12,6 @@ import (
 	queryInfra "github.com/isaac-olle/gas-backoffice/internal/shared/buses/query/infrastructure"
 	"github.com/isaac-olle/gas-backoffice/internal/shared/logger"
 	persistanceInfra "github.com/isaac-olle/gas-backoffice/internal/shared/persistance/infrastructure"
-	"github.com/isaac-olle/gas-backoffice/internal/shared/workers"
 	"strconv"
 	"time"
 
@@ -43,7 +42,6 @@ func Run() error {
 	}
 	defer postgresPool.Close()
 
-	workerPool := workers.NewPool(10)
 	outboxRepo := eventinfra.NewOutboxRepository(postgresPool)
 	outboxEventBus := outboxapp.NewEventBus(outboxRepo, log)
 	subsManager := modules.NewSubscriptionManager()
@@ -95,7 +93,7 @@ func Run() error {
 		encrypter,
 	)
 
-	eventBus := subsManager.Build(log, workerPool)
+	eventBus := subsManager.Build()
 
 	registry := event.NewBuilderRegistry()
 	modules.RegisterEventBuilders(registry)
@@ -130,7 +128,8 @@ func Run() error {
 		route_providers.NewSeed(postgresPool, commandExecutor, cfg.Application.SeedToken),
 	)
 
-	consumer := eventinfra.NewOutboxConsumer(outboxRepo, eventBus, registry, 500*time.Millisecond, log)
+	failedEventsRepo := eventinfra.NewPostgresFailedEventsRepository(postgresPool)
+	consumer := eventinfra.NewOutboxConsumer(outboxRepo, failedEventsRepo, eventBus, registry, 500*time.Millisecond, log)
 	go consumer.Run(ctx)
 
 	return srv.Run(ctx, log)

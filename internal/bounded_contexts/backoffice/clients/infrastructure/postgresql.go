@@ -30,10 +30,9 @@ func (r *PostgresClientRepository) Insert(ctx context.Context, client *clients.C
 	authorId, authorRole := authorPrimitives(ctx)
 	query := `
 		INSERT INTO backoffice.clients (id, name, subscription_id, enabled, public, allowed_grant_types, redirect_uris, assertion_key_ids, secret_ids, allowed_scopes, author_id, author_role, version)
-		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)
-		ON CONFLICT (id) DO NOTHING
+		SELECT $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13 FROM active_parent
 	`
-	return r.postgres.Insert(ctx, query,
+	return r.postgres.InsertWithActiveParent(ctx, `SELECT 1 FROM backoffice.subscriptions WHERE id = $3 AND deleted_at IS NULL FOR SHARE`, query,
 		p.Id, p.Name, p.SubscriptionId, p.Enabled, p.Public, p.AllowedGrantTypes,
 		p.RedirectUris, p.AssertionKeyIds, p.SecretIds, p.AllowedScopes, authorId, authorRole, p.Version)
 }
@@ -91,7 +90,7 @@ func (r *PostgresClientRepository) Matching(ctx context.Context, c criteria.Crit
 
 func (r *PostgresClientRepository) SoftDelete(ctx context.Context, id ids.ClientId) error {
 	query := `UPDATE backoffice.clients SET deleted_at = NOW() WHERE id = $1 AND deleted_at IS NULL`
-	return r.postgres.Delete(ctx, query, id.String())
+	return r.postgres.SoftDelete(ctx, query, id.String())
 }
 
 func (r *PostgresClientRepository) HardDelete(ctx context.Context, id ids.ClientId) error {

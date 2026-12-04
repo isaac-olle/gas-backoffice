@@ -2,6 +2,7 @@ package soft_delete
 
 import (
 	"context"
+	"errors"
 	"github.com/isaac-olle/gas-backoffice/internal/shared/app_errors"
 	"github.com/isaac-olle/gas-backoffice/internal/shared/buses/event"
 	"github.com/isaac-olle/gas-backoffice/internal/shared/domain/vo/ids"
@@ -9,6 +10,7 @@ import (
 	"github.com/isaac-olle/gas-backoffice/internal/bounded_contexts/backoffice/clients"
 	"github.com/isaac-olle/gas-backoffice/internal/bounded_contexts/backoffice/clients/domain_services"
 	sharedDomainServices "github.com/isaac-olle/gas-backoffice/internal/shared/domain_services"
+	"github.com/isaac-olle/gas-backoffice/internal/shared/persistance"
 )
 
 type Service struct {
@@ -44,7 +46,9 @@ func (s *Service) SoftDelete(ctx context.Context, cmd *Command) error {
 
 	client.Delete()
 
-	if err = s.repository.SoftDelete(ctx, clientId); err != nil {
+	if err = s.repository.SoftDelete(ctx, clientId); errors.Is(err, persistance.ErrAlreadyDeleted) {
+		return nil
+	} else if err != nil {
 		return app_errors.InternalError(clients.ErrClientNotSaved).WithCause(
 			err, false)
 

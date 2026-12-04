@@ -115,3 +115,9 @@ func (kp *KeyPair) EnsureOwnership(o Ownership) error {
 	}
 	return nil
 }
+
+func (kp *KeyPair) Id() ids.KeyPairId { return kp.id }
+
+func (kp *KeyPair) Delete() {
+	kp.Record(securityevents.NewKeyPairDeleted(kp.id.String()))
+}

@@ -56,16 +56,14 @@ func (r *PostgresUserRepository) Save(ctx context.Context, user *users.User) err
 	if err != nil {
 		return err
 	}
-	return r.postgres.WithTx(ctx, func(tx pgx.Tx) error {
-		tag, err := tx.Exec(ctx, userQuery, args...)
-		if err != nil {
-			return fmt.Errorf("error saving user: %w", err)
-		}
-		if tag.RowsAffected() == 0 {
-			return persistance.ErrConcurrentModification
-		}
-		return nil
-	})
+	tag, err := r.postgres.SaveWithResult(ctx, userQuery, args...)
+	if err != nil {
+		return fmt.Errorf("error saving user: %w", err)
+	}
+	if tag.RowsAffected() == 0 {
+		return persistance.ErrConcurrentModification
+	}
+	return nil
 }
 
 func userWriteArgs(ctx context.Context, user *users.User) ([]any, error) {

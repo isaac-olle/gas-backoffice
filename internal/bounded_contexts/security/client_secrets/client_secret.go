@@ -95,3 +95,9 @@ func (cs *ClientSecret) EnsureClientOwnership(clientId ids2.ClientId) error {
 	}
 	return nil
 }
+
+func (cs *ClientSecret) Id() ids2.ClientSecretId { return cs.id }
+
+func (cs *ClientSecret) Delete() {
+	cs.Record(securityevents.NewClientSecretDeleted(cs.id.String()))
+}

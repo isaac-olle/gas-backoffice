@@ -31,6 +31,15 @@ func NewSubscription(id ids.SubscriptionId, name string, ownerId ids.UserId, isS
 
 func (s *Subscription) IsSystemResource() bool { return s.isSystem }
 
+func (s *Subscription) Delete() error {
+	if s.isSystem {
+		return app_errors.ForbiddenError(ErrSystemResource).
+			WithDescription("subscription is a system resource and cannot be deleted")
+	}
+	s.Record(backoffice.NewSubscriptionDeleted(s.id.String()))
+	return nil
+}
+
 func (s *Subscription) ChangeName(name string) error {
 	if name == "" {
 		return app_errors.BadRequestError(ErrInvalidSubscriptionName)

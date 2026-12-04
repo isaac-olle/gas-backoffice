@@ -13,15 +13,15 @@ import (
 )
 
 type AddScopeIdOnScopeCreatedEventHandler struct {
-	prFinder   *domain_services.ProtectedResourceFinder
+	finder     *domain_services.ProtectedResourceFinder
 	repository protected_resources.Repository
 }
 
 func NewAddScopeIdOnScopeCreatedEventHandler(
-	prFinder *domain_services.ProtectedResourceFinder,
+	finder *domain_services.ProtectedResourceFinder,
 	repository protected_resources.Repository,
 ) *AddScopeIdOnScopeCreatedEventHandler {
-	return &AddScopeIdOnScopeCreatedEventHandler{prFinder: prFinder, repository: repository}
+	return &AddScopeIdOnScopeCreatedEventHandler{finder: finder, repository: repository}
 }
 
 func (h *AddScopeIdOnScopeCreatedEventHandler) Handle(ctx context.Context, evt backofficeevents.ScopeCreated) error {
@@ -37,9 +37,12 @@ func (h *AddScopeIdOnScopeCreatedEventHandler) Handle(ctx context.Context, evt b
 			WithDescription("invalid scope id in ScopeCreated event").WithCause(err, false)
 	}
 
-	pr, err := h.prFinder.Find(ctx, prId)
+	pr, isDeleted, err := h.finder.FindIncludingDeleted(ctx, prId)
 	if err != nil {
 		return app_errors.AddTrace(err)
+	}
+	if isDeleted {
+		return nil
 	}
 
 	pr.AddScopeId(scopeId)

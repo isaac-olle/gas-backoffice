@@ -37,6 +37,9 @@ func (s *Service) Create(ctx context.Context, cmd *Command) error {
 	}
 
 	if err = s.repository.Insert(ctx, scope); err != nil {
+		if errors.Is(err, persistance.ErrParentUnavailable) {
+			return app_errors.NotFoundError(scopes.ErrScopeNotSaved).WithDescription("active protected resource not found")
+		}
 		if errors.Is(err, persistance.ErrAlreadyExists) {
 			return app_errors.ConflictError(scopes.ErrScopeNotSaved).
 				WithDescription("id already exists")

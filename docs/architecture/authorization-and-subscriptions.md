@@ -99,9 +99,9 @@ subscriptions is deliberately not copied into a global administrator token.
 }
 ```
 
-The token contains the memberships used by scoped authorization. On refresh,
-the backoffice reads the active user's current system role and the memberships
-of active subscriptions from PostgreSQL before generating the new tokens.
+The token contains the memberships used by scoped authorization. At login and
+on refresh, the backoffice reads the active user's current system role and the
+memberships of active subscriptions from PostgreSQL before generating tokens.
 Memberships already carried in an access token can be used until it expires.
 
 Migration `20260101000018_rename_general_user_to_subscription_user` converts the legacy database
@@ -118,6 +118,18 @@ New persistence and API code must use the public names documented here.
 
 The endpoint remains available for a consistent server-side view even though
 general users already carry their membership IDs in the JWT.
+
+## Subscription deletion
+
+`DELETE /v1/backoffice/subscriptions/:subscription_id` is available to system
+administrators for non-system subscriptions. It returns `204` once the
+subscription is soft deleted and `SubscriptionDeleted` is queued.
+
+The outbox propagates that event to clients and protected resources.
+Their deletion events cascade to client secrets and assertion keys, and to
+scopes and signing key pairs respectively. Each child is soft deleted and
+gets its own deletion event. Descendants can remain active while their
+events are pending.
 
 ## Scoped subscription resources
 
@@ -136,9 +148,9 @@ Subscription membership changes are domain events. The outbox delivers those
 events to the user projection, which maintains `users.memberships` as a read
 model containing the subscription ID and membership role.
 
-`subscription_members` is the source of truth for membership. The refresh
-flow reads it directly. Initial login and read paths use `users.memberships`,
-which is updated asynchronously by the projection.
+`subscription_members` is the source of truth for membership. Login and
+refresh read it directly. The outbox delivers changes to the projection in a
+transaction that also acknowledges the event.
 
 ## Deliberate non-goals
 
