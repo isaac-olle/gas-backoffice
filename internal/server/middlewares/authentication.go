@@ -48,6 +48,7 @@ func Authentication(
 			verifyJwt.NewQuery(token).
 				WithExpectedClaim("iss", expectedIssuer).
 				WithExpectedClaim("aud", expectedIssuer).
+				WithExpectedClaim(auth.TokenTypeClaim, auth.AccessTokenType).
 				WithVerifyExpiration().
 				WithClaimsToReturn(map[string]any{
 					"sub":         nil,

@@ -24,7 +24,7 @@ func (v *RefreshTokenVerifier) Verify(ctx context.Context, token string) (*auth.
 		verifyJwt.NewQuery(token).
 			WithExpectedClaim("iss", v.issuer).
 			WithExpectedClaim("aud", v.issuer).
-			WithExpectedClaim("typ", "backoffice_refresh").
+			WithExpectedClaim(auth.TokenTypeClaim, auth.RefreshTokenType).
 			WithVerifyExpiration().
 			WithClaimsToReturn(map[string]any{
 				"sub":     nil,

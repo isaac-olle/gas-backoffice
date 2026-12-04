@@ -72,11 +72,17 @@ users must have a membership for the requested subscription.
 JWTs expose the global role as `system_role`. The old generic `role` claim is
 not part of the contract.
 
+Protected backoffice routes require the signed payload claim
+`typ: backoffice_access`. Session refresh requires `typ: backoffice_refresh`.
+Existing browser sessions can renew an untyped access token with a valid
+refresh cookie. See [ADR-007](../adr/0007-distinguish-backoffice-access-and-refresh-tokens.md).
+
 ### System administrator token
 
 ```json
 {
   "sub": "user-system-admin",
+  "typ": "backoffice_access",
   "system_role": "system_administrator"
 }
 ```
@@ -89,6 +95,7 @@ subscriptions is deliberately not copied into a global administrator token.
 ```json
 {
   "sub": "user-general",
+  "typ": "backoffice_access",
   "system_role": "subscription_user",
   "memberships": [
     {

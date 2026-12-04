@@ -8,6 +8,12 @@ import (
 	"github.com/isaac-olle/gas-backoffice/internal/shared/domain/vo/ids"
 )
 
+const (
+	TokenTypeClaim   = "typ"
+	AccessTokenType  = "backoffice_access"
+	RefreshTokenType = "backoffice_refresh"
+)
+
 // SessionRepository persists the server-side state that makes JWT sessions
 // revocable. Access and refresh tokens share the same session ID.
 type SessionRepository interface {

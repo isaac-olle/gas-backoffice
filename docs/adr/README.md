@@ -6,3 +6,4 @@
 - [ADR-004 — Cascade soft deletes with domain events](0004-cascade-soft-deletes-with-domain-events.md) · Accepted
 - [ADR-005 — Set backoffice access for users and subscriptions](0005-set-backoffice-user-and-subscription-access.md) · Accepted
 - [ADR-006 — Keep the outbox as an outgoing buffer](0006-keep-outbox-as-an-outgoing-buffer.md) · Accepted
+- [ADR-007 — Distinguish backoffice access and refresh tokens](0007-distinguish-backoffice-access-and-refresh-tokens.md) · Accepted

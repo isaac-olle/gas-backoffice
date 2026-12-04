@@ -11,6 +11,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/isaac-olle/gas-backoffice/internal/bounded_contexts/backoffice/auth"
 	verifyJwt "github.com/isaac-olle/gas-backoffice/internal/bounded_contexts/security/key_pairs/application/verify_jwt"
 	"github.com/isaac-olle/gas-backoffice/internal/server/middlewares"
 	"github.com/isaac-olle/gas-backoffice/internal/server/middlewares/authenticators"
@@ -30,13 +31,39 @@ type recordingBus struct {
 	result any
 	err    error
 	called bool
+	verify *verifyJwt.Query
 }
 
 func (b *recordingBus) Dispatch(_ context.Context, q query.Query) (any, error) {
-	if _, ok := q.(*verifyJwt.Query); ok {
+	if verify, ok := q.(*verifyJwt.Query); ok {
 		b.called = true
+		b.verify = verify
 	}
 	return b.result, b.err
+}
+
+func TestAuthenticationRequiresBackofficeAccessToken(t *testing.T) {
+	const issuer = "backoffice"
+	const token = "access-token"
+	bus := &recordingBus{result: validClaims()}
+	router := gin.New()
+	router.GET("/", middlewares.Authentication(bus, issuer, nil, nil), func(c *gin.Context) {
+		c.Status(http.StatusNoContent)
+	})
+	request := httptest.NewRequest(http.MethodGet, "/", nil)
+	request.Header.Set("Authorization", "Bearer "+token)
+	response := httptest.NewRecorder()
+
+	router.ServeHTTP(response, request)
+
+	require.Equal(t, http.StatusNoContent, response.Code)
+	require.Equal(t, verifyJwt.NewQuery(token).
+		WithExpectedClaim("iss", issuer).
+		WithExpectedClaim("aud", issuer).
+		WithExpectedClaim(auth.TokenTypeClaim, auth.AccessTokenType).
+		WithVerifyExpiration().
+		WithClaimsToReturn(map[string]any{"sub": nil, "sid": nil, "system_role": nil, "memberships": nil, "picture": nil}),
+		bus.verify)
 }
 
 func (b *recordingBus) Register(query.Type, query.Handler) {}

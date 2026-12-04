@@ -50,9 +50,12 @@ func (h *CSRFHandler) accessSessionID(c *gin.Context) (ids.SessionId, bool) {
 	}
 	claims, err := query.DispatchTyped[map[string]any](c.Request.Context(), h.queries,
 		verifyJWT.NewQuery(token).WithExpectedClaim("iss", h.issuer).
-			WithExpectedClaim("aud", h.issuer).WithVerifyExpiration(),
+			WithExpectedClaim("aud", h.issuer).
+			WithExpectedClaim(auth.TokenTypeClaim, auth.AccessTokenType).
+			WithVerifyExpiration().
+			WithClaimsToReturn(map[string]any{"sid": nil}),
 	)
-	if err != nil || claims["typ"] == "backoffice_refresh" {
+	if err != nil {
 		return ids.SessionId{}, false
 	}
 	rawID, _ := claims["sid"].(string)

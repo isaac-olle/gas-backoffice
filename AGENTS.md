@@ -294,6 +294,8 @@ v2/tests/{unit,integration}/, v2/tests/support.py
 - Path-param middlewares parse `:xxx_id` into the typed id and put it in the context (bad id → `400`).
 - Order on a route group: request id, error middleware, authentication, role, subscription, path params,
   handler.
+- Backoffice JWT verification checks the expected signed `typ` claim. Protected routes use
+  `backoffice_access`; session refresh uses `backoffice_refresh`. See [ADR-007](docs/adr/0007-distinguish-backoffice-access-and-refresh-tokens.md).
 - **Chain of responsibility:** `HandlerChain` runs several handlers in one transaction; the error middleware
   runs every `ErrorManager` in turn; the execution BC's client authentication tries each `Method` until one
   `CanProcess` the credentials.

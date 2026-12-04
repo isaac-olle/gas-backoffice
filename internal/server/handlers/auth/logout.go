@@ -4,6 +4,7 @@ import (
 	"net/http"
 
 	"github.com/gin-gonic/gin"
+	backofficeAuth "github.com/isaac-olle/gas-backoffice/internal/bounded_contexts/backoffice/auth"
 	logoutSession "github.com/isaac-olle/gas-backoffice/internal/bounded_contexts/backoffice/auth/application/logout"
 	verifyJwt "github.com/isaac-olle/gas-backoffice/internal/bounded_contexts/security/key_pairs/application/verify_jwt"
 	"github.com/isaac-olle/gas-backoffice/internal/server/middlewares/authenticators"
@@ -24,9 +25,9 @@ func NewLogoutHandler(commands command.CommandExecutor, queries query.Bus, issue
 }
 
 func (h *LogoutHandler) Execute(c *gin.Context) (any, error) {
-	sessionID, ok := h.sessionID(c, authenticators.AccessTokenCookieName, "")
+	sessionID, ok := h.sessionID(c, authenticators.AccessTokenCookieName, backofficeAuth.AccessTokenType)
 	if !ok {
-		sessionID, ok = h.sessionID(c, authenticators.RefreshTokenCookieName, "backoffice_refresh")
+		sessionID, ok = h.sessionID(c, authenticators.RefreshTokenCookieName, backofficeAuth.RefreshTokenType)
 	}
 	if !ok {
 		return nil, nil
@@ -45,11 +46,9 @@ func (h *LogoutHandler) sessionID(c *gin.Context, cookieName, tokenType string) 
 	qry := verifyJwt.NewQuery(token).
 		WithExpectedClaim("iss", h.issuer).
 		WithExpectedClaim("aud", h.issuer).
+		WithExpectedClaim(backofficeAuth.TokenTypeClaim, tokenType).
 		WithVerifyExpiration().
 		WithClaimsToReturn(map[string]any{"sid": nil})
-	if tokenType != "" {
-		qry.WithExpectedClaim("typ", tokenType)
-	}
 	claims, err := query.DispatchTyped[map[string]any](c.Request.Context(), h.queries, qry)
 	if err != nil {
 		return ids.SessionId{}, false
