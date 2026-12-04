@@ -56,18 +56,21 @@ func (g *refreshTokenGenerator) GenerateRefreshToken(_ context.Context, session 
 	return "refresh-token", g.err
 }
 
-type refreshSessions struct {
-	active bool
-	err    error
-	checks int
+type refreshTokens struct {
+	rotated     bool
+	err         error
+	sessionID   ids.SessionId
+	current     ids.RefreshTokenId
+	replacement ids.RefreshTokenId
 }
 
-func (*refreshSessions) SaveSession(context.Context, *auth.Session) error { return nil }
-func (r *refreshSessions) IsActive(context.Context, ids.SessionId) (bool, error) {
-	r.checks++
-	return r.active, r.err
+func (*refreshTokens) IsCurrentRefreshToken(context.Context, ids.SessionId, ids.RefreshTokenId) (bool, error) {
+	panic("the verifier checks the current refresh token")
 }
-func (*refreshSessions) Logout(context.Context, ids.SessionId) error { return nil }
+func (r *refreshTokens) RotateRefreshToken(_ context.Context, sessionID ids.SessionId, current, replacement ids.RefreshTokenId) (bool, error) {
+	r.sessionID, r.current, r.replacement = sessionID, current, replacement
+	return r.rotated, r.err
+}
 
 type refreshBus struct{ events int }
 
@@ -85,51 +88,46 @@ func (v *refreshCSRFVerifier) Verify(_ context.Context, id ids.SessionId, token 
 func (b *refreshBus) Publish(_ context.Context, e []event.Event) { b.events += len(e) }
 
 func TestRefresh(t *testing.T) {
+	t.Parallel()
 	userID := ids.NewUserId()
-	valid := &auth.RefreshTokenClaims{SessionID: ids.NewSessionId(), UserID: userID.String(), Picture: "picture"}
+	valid := &auth.RefreshTokenClaims{SessionID: ids.NewSessionId(), TokenID: ids.NewRefreshTokenId(), UserID: userID.String(), Picture: "picture"}
 	memberships := []vo.SubscriptionMembership{vo.NewSubscriptionMembership(ids.NewSubscriptionId(), vo.UserSubscriptionRole)}
 	tests := []struct {
 		name                                        string
 		claims                                      *auth.RefreshTokenClaims
-		verifyErr, activeErr, accessErr, refreshErr error
-		active                                      bool
-		checkSession                                bool
+		verifyErr, accessErr, refreshErr, rotateErr error
+		rotationLost                                bool
 		wantErr                                     bool
 		csrfErr                                     error
 		authorizationErr                            error
 		userMissing                                 bool
 		memberships                                 []vo.SubscriptionMembership
 	}{
-		{name: "rotates tokens with current permissions", claims: valid, active: true, checkSession: true, memberships: memberships},
-		{name: "rotates tokens after all memberships are revoked", claims: valid, active: true, checkSession: true},
-		{name: "rejects an invalid CSRF token", claims: valid, active: true, checkSession: true, csrfErr: errors.New("invalid CSRF token"), wantErr: true},
-		{name: "accepts valid claims without a session repository", claims: valid},
+		{name: "rotates tokens with current permissions", claims: valid, memberships: memberships},
+		{name: "rotates tokens after all memberships are revoked", claims: valid},
+		{name: "rejects an invalid CSRF token", claims: valid, csrfErr: errors.New("invalid CSRF token"), wantErr: true},
 		{name: "rejects invalid refresh tokens", claims: valid, verifyErr: errors.New("invalid token"), wantErr: true},
 		{name: "rejects missing user ids", claims: &auth.RefreshTokenClaims{SessionID: ids.NewSessionId()}, wantErr: true},
 		{name: "rejects malformed user ids", claims: &auth.RefreshTokenClaims{SessionID: ids.NewSessionId(), UserID: "invalid"}, wantErr: true},
-		{name: "rejects inactive sessions", claims: valid, active: false, checkSession: true, wantErr: true},
-		{name: "rejects session repository errors", claims: valid, activeErr: errors.New("lookup failed"), checkSession: true, wantErr: true},
-		{name: "rejects a missing or deleted user", claims: valid, active: true, checkSession: true, userMissing: true, wantErr: true},
-		{name: "rejects authorization lookup errors", claims: valid, active: true, checkSession: true, authorizationErr: errors.New("lookup failed"), wantErr: true},
-		{name: "wraps access token generation errors", claims: valid, active: true, checkSession: true, accessErr: errors.New("sign failed"), wantErr: true},
-		{name: "wraps refresh token generation errors", claims: valid, active: true, checkSession: true, refreshErr: errors.New("sign failed"), wantErr: true},
+		{name: "rejects a missing or deleted user", claims: valid, userMissing: true, wantErr: true},
+		{name: "rejects authorization lookup errors", claims: valid, authorizationErr: errors.New("lookup failed"), wantErr: true},
+		{name: "wraps access token generation errors", claims: valid, accessErr: errors.New("sign failed"), wantErr: true},
+		{name: "wraps refresh token generation errors", claims: valid, refreshErr: errors.New("sign failed"), wantErr: true},
+		{name: "rejects a concurrent refresh that already rotated", claims: valid, rotationLost: true, wantErr: true},
+		{name: "wraps token rotation persistence errors", claims: valid, rotateErr: errors.New("update failed"), wantErr: true},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
 			verifier := &refreshVerifierStub{claims: tt.claims, err: tt.verifyErr}
 			access, refresh, bus := &refreshAccessGenerator{err: tt.accessErr}, &refreshTokenGenerator{err: tt.refreshErr}, &refreshBus{}
-			var sessions auth.SessionRepository
-			var sessionStub *refreshSessions
-			if tt.checkSession {
-				sessionStub = &refreshSessions{active: tt.active, err: tt.activeErr}
-				sessions = sessionStub
-			}
+			tokens := &refreshTokens{rotated: !tt.rotationLost, err: tt.rotateErr}
 			csrfVerifier := &refreshCSRFVerifier{err: tt.csrfErr}
 			authorization := &refreshAuthorization{role: vo.SubscriptionUserRole, memberships: tt.memberships, err: tt.authorizationErr}
 			if tt.userMissing {
 				authorization.role = ""
 			}
-			svc := refresh_session.NewService(verifier, access, refresh, csrfVerifier, sessions, authorization, bus)
+			svc := refresh_session.NewService(verifier, access, refresh, csrfVerifier, tokens, authorization, bus)
 			result, err := svc.Refresh(context.Background(), refresh_session.NewQuery("refresh-token", "csrf-token"))
 			require.Equal(t, tt.wantErr, err != nil)
 			if tt.csrfErr != nil || !tt.wantErr {
@@ -140,12 +138,18 @@ func TestRefresh(t *testing.T) {
 				require.ErrorIs(t, err, tt.csrfErr)
 			}
 			require.Equal(t, "refresh-token", verifier.token)
-			if sessionStub != nil {
-				require.Equal(t, 1, sessionStub.checks)
+			if !tt.wantErr || tt.rotationLost || tt.rotateErr != nil {
+				require.Equal(t, tt.claims.SessionID, tokens.sessionID)
+				require.Equal(t, tt.claims.TokenID, tokens.current)
+				require.Equal(t, refresh.session.RefreshTokenId(), tokens.replacement)
+				require.NotEqual(t, tokens.current, tokens.replacement)
+			} else {
+				require.True(t, tokens.replacement.IsEmpty())
 			}
 			if tt.wantErr {
+				require.Nil(t, result)
 				require.Zero(t, bus.events)
-				if tt.accessErr == nil && tt.refreshErr == nil {
+				if tt.accessErr == nil && tt.refreshErr == nil && !tt.rotationLost && tt.rotateErr == nil {
 					require.Nil(t, access.session)
 					require.Nil(t, refresh.session)
 				}

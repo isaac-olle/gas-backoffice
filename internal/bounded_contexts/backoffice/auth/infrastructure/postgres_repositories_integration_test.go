@@ -48,10 +48,48 @@ func TestIntegrationPostgresSessionRepository(t *testing.T) {
 	require.NoError(t, err)
 	assert.True(t, active)
 
+	current, err := repo.IsCurrentRefreshToken(ctx, sessionID, session.RefreshTokenId())
+	require.NoError(t, err)
+	require.True(t, current)
+
+	type rotationResult struct {
+		replacement ids.RefreshTokenId
+		rotated     bool
+		err         error
+	}
+	results := make(chan rotationResult, 2)
+	start := make(chan struct{})
+	for range 2 {
+		go func() {
+			replacement := ids.NewRefreshTokenId()
+			<-start
+			rotated, rotateErr := repo.RotateRefreshToken(ctx, sessionID, session.RefreshTokenId(), replacement)
+			results <- rotationResult{replacement, rotated, rotateErr}
+		}()
+	}
+	close(start)
+	first, second := <-results, <-results
+	require.NoError(t, first.err)
+	require.NoError(t, second.err)
+	require.NotEqual(t, first.rotated, second.rotated)
+	for _, result := range []rotationResult{first, second} {
+		current, err = repo.IsCurrentRefreshToken(ctx, sessionID, result.replacement)
+		require.NoError(t, err)
+		assert.Equal(t, result.rotated, current)
+	}
+	current, err = repo.IsCurrentRefreshToken(ctx, sessionID, session.RefreshTokenId())
+	require.NoError(t, err)
+	assert.False(t, current)
+
 	require.NoError(t, repo.Logout(ctx, sessionID))
 	active, err = repo.IsActive(ctx, sessionID)
 	require.NoError(t, err)
 	assert.False(t, active)
+	for _, result := range []rotationResult{first, second} {
+		rotated, rotateErr := repo.RotateRefreshToken(ctx, sessionID, result.replacement, ids.NewRefreshTokenId())
+		require.NoError(t, rotateErr)
+		assert.False(t, rotated)
+	}
 }
 
 func TestIntegrationPostgresIdpConfigRepository(t *testing.T) {

@@ -28,7 +28,8 @@ func (g *BusTokenGenerator) Generate(ctx context.Context, session *auth.Session)
 
 func (g *BusTokenGenerator) GenerateRefreshToken(ctx context.Context, session *auth.Session) (string, error) {
 	p := session.ToPrimitives()
-	qry := g.sessionTokenQuery(p, 30*24*time.Hour, auth.RefreshTokenType)
+	qry := g.sessionTokenQuery(p, 30*24*time.Hour, auth.RefreshTokenType).
+		WithJTI(session.RefreshTokenId().String())
 	return g.dispatch(ctx, qry, "generate refresh jwt query")
 }
 

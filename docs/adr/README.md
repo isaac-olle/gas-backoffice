@@ -7,3 +7,4 @@
 - [ADR-005 — Set backoffice access for users and subscriptions](0005-set-backoffice-user-and-subscription-access.md) · Accepted
 - [ADR-006 — Keep the outbox as an outgoing buffer](0006-keep-outbox-as-an-outgoing-buffer.md) · Accepted
 - [ADR-007 — Distinguish backoffice access and refresh tokens](0007-distinguish-backoffice-access-and-refresh-tokens.md) · Accepted
+- [ADR-008 — Rotate backoffice refresh tokens on use](0008-rotate-backoffice-refresh-tokens-on-use.md) · Accepted

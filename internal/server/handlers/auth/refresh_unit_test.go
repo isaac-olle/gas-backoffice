@@ -39,6 +39,7 @@ func TestRefreshHandler_Execute(t *testing.T) {
 			result, err := h.Execute(c)
 			if tt.wantErr {
 				assert.Error(t, err)
+				assert.Empty(t, c.Writer.Header().Values("Set-Cookie"))
 				return
 			}
 			require.NoError(t, err)

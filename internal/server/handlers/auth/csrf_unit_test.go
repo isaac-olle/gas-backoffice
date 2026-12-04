@@ -1,8 +1,6 @@
 package auth_test
 
 import (
-	"context"
-	"errors"
 	"net/http"
 	"net/http/httptest"
 	"testing"
@@ -10,35 +8,18 @@ import (
 	"github.com/gin-gonic/gin"
 	"github.com/stretchr/testify/require"
 
-	"github.com/isaac-olle/gas-backoffice/internal/bounded_contexts/backoffice/auth"
+	"github.com/isaac-olle/gas-backoffice/internal/bounded_contexts/backoffice/auth/application/get_csrf_token"
 	authHandlers "github.com/isaac-olle/gas-backoffice/internal/server/handlers/auth"
+	"github.com/isaac-olle/gas-backoffice/internal/server/handlers/handlerstest"
 	"github.com/isaac-olle/gas-backoffice/internal/server/middlewares"
 	"github.com/isaac-olle/gas-backoffice/internal/server/middlewares/authenticators"
-	"github.com/isaac-olle/gas-backoffice/internal/shared/domain/vo/ids"
+	"github.com/stretchr/testify/mock"
 )
 
-type csrfTokenGetter struct {
-	sessionID ids.SessionId
-}
-
-func (g *csrfTokenGetter) Get(_ context.Context, id ids.SessionId) (string, error) {
-	g.sessionID = id
-	return "session-csrf", nil
-}
-
-type csrfRefreshVerifier struct {
-	sessionID ids.SessionId
-}
-
-func (v csrfRefreshVerifier) Verify(_ context.Context, _ string) (*auth.RefreshTokenClaims, error) {
-	return &auth.RefreshTokenClaims{SessionID: v.sessionID}, nil
-}
-
-func TestCSRFHandlerRecoversWithRefreshCookie(t *testing.T) {
-	sessionID := ids.NewSessionId()
-	tokens := &csrfTokenGetter{}
-	bus := &stubQueryBus{err: errors.New("expired access token")}
-	handler := authHandlers.NewCSRFHandler(tokens, csrfRefreshVerifier{sessionID}, bus, "gas")
+func TestCSRFHandlerDispatchesSessionCookies(t *testing.T) {
+	t.Parallel()
+	bus := handlerstest.NewQueryBus("session-csrf", nil)
+	handler := authHandlers.NewCSRFHandler(bus)
 	w := httptest.NewRecorder()
 	c, _ := gin.CreateTestContext(w)
 	c.Request = httptest.NewRequest(http.MethodGet, "/v1/backoffice/auth/csrf", nil)
@@ -47,7 +28,7 @@ func TestCSRFHandlerRecoversWithRefreshCookie(t *testing.T) {
 
 	result, err := handler.Execute(c)
 	require.NoError(t, err)
-	require.Equal(t, sessionID, tokens.sessionID)
+	bus.AssertCalled(t, "Dispatch", mock.Anything, get_csrf_token.NewQuery("expired", "refresh"))
 	require.NoError(t, handler.Success(c, result))
 	require.Equal(t, http.StatusOK, w.Code)
 	require.Empty(t, w.Result().Cookies())

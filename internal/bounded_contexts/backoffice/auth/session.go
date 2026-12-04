@@ -19,6 +19,7 @@ type CSRFTokenGenerator interface {
 
 type Session struct {
 	sessionId       ids.SessionId
+	refreshTokenId  ids.RefreshTokenId
 	userId          ids.UserId
 	adminId         ids.UserId
 	expiresAt       time.Time
@@ -113,6 +114,7 @@ func newSessionWithId(
 	s := &Session{
 		Root:            aggregate.NewRoot(sessionAggregateName),
 		sessionId:       sessionId,
+		refreshTokenId:  ids.NewRefreshTokenId(),
 		userId:          userId,
 		adminId:         adminId,
 		expiresAt:       expiresAt,
@@ -123,4 +125,8 @@ func newSessionWithId(
 	}
 	s.Record(backoffice.NewSessionCreated(sessionId.String(), userIdString, roleString, expiresAt))
 	return s, nil
+}
+
+func (s *Session) RefreshTokenId() ids.RefreshTokenId {
+	return s.refreshTokenId
 }

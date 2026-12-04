@@ -22,6 +22,11 @@ type SessionRepository interface {
 	Logout(context.Context, ids.SessionId) error
 }
 
+type RefreshTokenRepository interface {
+	IsCurrentRefreshToken(ctx context.Context, sessionID ids.SessionId, tokenID ids.RefreshTokenId) (bool, error)
+	RotateRefreshToken(ctx context.Context, sessionID ids.SessionId, current, replacement ids.RefreshTokenId) (bool, error)
+}
+
 type IdpConnector interface {
 	Connect(ctx context.Context, idp *IdpConfig) (string, error)
 }
@@ -60,12 +65,36 @@ type RefreshTokenGenerator interface {
 
 type RefreshTokenClaims struct {
 	SessionID ids.SessionId
+	TokenID   ids.RefreshTokenId
 	UserID    string
 	Picture   string
 }
 
 type RefreshTokenVerifier interface {
 	Verify(ctx context.Context, token string) (*RefreshTokenClaims, error)
+}
+
+type AccessTokenMembership struct {
+	SubscriptionID string
+	Role           string
+}
+
+type AccessTokenClaims struct {
+	SessionID   string
+	Subject     string
+	Role        string
+	Memberships []AccessTokenMembership
+	Picture     string
+	Scope       string
+}
+
+type AccessTokenVerifier interface {
+	VerifyAccess(ctx context.Context, token string) (AccessTokenClaims, error)
+	VerifyAccessSession(ctx context.Context, token string) (string, error)
+}
+
+type SessionTokenResolver interface {
+	Resolve(ctx context.Context, accessToken, refreshToken string) (ids.SessionId, error)
 }
 
 type RefreshAuthorizationRepository interface {

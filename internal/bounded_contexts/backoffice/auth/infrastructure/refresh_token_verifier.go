@@ -13,10 +13,11 @@ import (
 type RefreshTokenVerifier struct {
 	queryBus query.Bus
 	issuer   string
+	tokens   auth.RefreshTokenRepository
 }
 
-func NewRefreshTokenVerifier(queryBus query.Bus, issuer string) *RefreshTokenVerifier {
-	return &RefreshTokenVerifier{queryBus: queryBus, issuer: issuer}
+func NewRefreshTokenVerifier(queryBus query.Bus, issuer string, tokens auth.RefreshTokenRepository) *RefreshTokenVerifier {
+	return &RefreshTokenVerifier{queryBus: queryBus, issuer: issuer, tokens: tokens}
 }
 
 func (v *RefreshTokenVerifier) Verify(ctx context.Context, token string) (*auth.RefreshTokenClaims, error) {
@@ -29,6 +30,7 @@ func (v *RefreshTokenVerifier) Verify(ctx context.Context, token string) (*auth.
 			WithClaimsToReturn(map[string]any{
 				"sub":     nil,
 				"sid":     nil,
+				"jti":     nil,
 				"picture": nil,
 			}),
 	)
@@ -48,9 +50,21 @@ func (v *RefreshTokenVerifier) Verify(ctx context.Context, token string) (*auth.
 	if err != nil {
 		return nil, fmt.Errorf("refresh token has an invalid sid claim: %w", err)
 	}
+	rawTokenID, _ := claims["jti"].(string)
+	tokenID, err := ids.NewRefreshTokenIdFromString(rawTokenID)
+	if err != nil {
+		return nil, fmt.Errorf("refresh token has an invalid jti claim: %w", err)
+	}
+	current, err := v.tokens.IsCurrentRefreshToken(ctx, sessionID, tokenID)
+	if err != nil {
+		return nil, err
+	}
+	if !current {
+		return nil, fmt.Errorf("refresh token is no longer current")
+	}
 
 	picture, _ := claims["picture"].(string)
-	return &auth.RefreshTokenClaims{SessionID: sessionID, UserID: userID, Picture: picture}, nil
+	return &auth.RefreshTokenClaims{SessionID: sessionID, TokenID: tokenID, UserID: userID, Picture: picture}, nil
 }
 
 var _ auth.RefreshTokenVerifier = (*RefreshTokenVerifier)(nil)

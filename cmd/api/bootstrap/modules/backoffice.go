@@ -3,10 +3,13 @@ package modules
 import (
 	"time"
 
+	"github.com/isaac-olle/gas-backoffice/internal/bounded_contexts/backoffice/auth/application/authenticate"
 	sessionExchangeToken "github.com/isaac-olle/gas-backoffice/internal/bounded_contexts/backoffice/auth/application/create_session"
+	"github.com/isaac-olle/gas-backoffice/internal/bounded_contexts/backoffice/auth/application/get_csrf_token"
 	sessionInitiate "github.com/isaac-olle/gas-backoffice/internal/bounded_contexts/backoffice/auth/application/initiate_login"
 	sessionRefresh "github.com/isaac-olle/gas-backoffice/internal/bounded_contexts/backoffice/auth/application/refresh_session"
 	"github.com/isaac-olle/gas-backoffice/internal/bounded_contexts/backoffice/auth/application/verify_csrf_token"
+	authDomainServices "github.com/isaac-olle/gas-backoffice/internal/bounded_contexts/backoffice/auth/domain_services"
 	authInfra "github.com/isaac-olle/gas-backoffice/internal/bounded_contexts/backoffice/auth/infrastructure"
 	"github.com/isaac-olle/gas-backoffice/internal/bounded_contexts/backoffice/auth/infrastructure/helpers/oidc"
 	userProjectionInfra "github.com/isaac-olle/gas-backoffice/internal/bounded_contexts/backoffice/auth/infrastructure/user_projection"
@@ -163,7 +166,6 @@ func RegisterBackoffice(
 	subscriptionFinder := subscriptionDomainServices.NewSubscriptionFinder(subscriptionRepo)
 	cmdBus.Register(subscriptionSoftDelete.CommandType,
 		subscriptionSoftDelete.NewCommandHandler(subscriptionSoftDelete.NewService(subscriptionFinder, subscriptionRepo, evtBus)))
-	cmdBus.Register(authLogout.CommandType, authLogout.NewCommandHandler(authLogout.NewService(sessionRepo)))
 
 	// identity providers
 	cmdBus.Register(idpCreate.CommandType, idpCreate.NewCommandHandler(idpCreate.NewService(idpRepo, evtBus, encrypter)))
@@ -225,18 +227,25 @@ func RegisterBackoffice(
 	tokenClient := authInfra.NewHttpTokenEndpointClient(tokenEndpoint, backofficeClientId, backofficeClientSecret, backofficeClientRedirectUri, idTokenVerifier)
 	userProjectionRepo := userProjectionInfra.NewUserProjectionRepository(pool)
 	tokenGenerator := authInfra.NewBusTokenGenerator(qryBus, backofficeProtectedResourceId)
+	csrfTokenGenerator := authInfra.RandomCSRFTokenGenerator{}
 	qryBus.Register(sessionExchangeToken.QueryType,
 		sessionExchangeToken.NewQueryHandler(sessionExchangeToken.NewService(tokenClient,
 			stateEncoder,
 			userProjectionRepo,
 			tokenGenerator,
 			tokenGenerator,
-			authInfra.RandomCSRFTokenGenerator{},
+			csrfTokenGenerator,
 			sessionRepo,
 			evtBus)))
-	refreshTokenVerifier := authInfra.NewRefreshTokenVerifier(qryBus, backofficeProtectedResourceId)
+	refreshTokenVerifier := authInfra.NewRefreshTokenVerifier(qryBus, backofficeProtectedResourceId, sessionRepo)
+	accessTokenVerifier := authInfra.NewAccessTokenVerifier(qryBus, backofficeProtectedResourceId)
+	sessionResolver := authDomainServices.NewSessionTokenResolver(accessTokenVerifier, refreshTokenVerifier)
 	csrfVerifier := verify_csrf_token.NewService(sessionRepo)
 	refreshService := sessionRefresh.NewService(refreshTokenVerifier, tokenGenerator, tokenGenerator, csrfVerifier, sessionRepo, userProjectionRepo, evtBus)
 	qryBus.Register(sessionRefresh.QueryType, sessionRefresh.NewQueryHandler(refreshService))
+	qryBus.Register(get_csrf_token.QueryType, get_csrf_token.NewQueryHandler(get_csrf_token.NewService(sessionRepo, csrfTokenGenerator, sessionResolver)))
+	cmdBus.Register(authLogout.CommandType, authLogout.NewCommandHandler(authLogout.NewService(sessionRepo, sessionResolver, csrfVerifier)))
 
+	authenticationService := authenticate.NewService(accessTokenVerifier, sessionRepo, csrfVerifier)
+	qryBus.Register(authenticate.QueryType, authenticate.NewQueryHandler(authenticationService))
 }

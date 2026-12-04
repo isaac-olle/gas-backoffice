@@ -54,6 +54,8 @@ func TestBusTokenGeneratorSignsDistinctAccessAndRefreshTypes(t *testing.T) {
 	require.Len(t, signer.specs, 2)
 	require.Equal(t, "backoffice_access", signer.specs[0].ExtraClaims["typ"])
 	require.Equal(t, "backoffice_refresh", signer.specs[1].ExtraClaims["typ"])
+	require.Empty(t, signer.specs[0].JTI)
+	require.Equal(t, session.RefreshTokenId().String(), signer.specs[1].JTI)
 	require.Equal(t, userID, signer.specs[0].Sub)
 	require.Equal(t, vo.SubscriptionUserRole.String(), signer.specs[0].ExtraClaims["system_role"])
 	require.Equal(t, vo.SubscriptionUserRole.String(), signer.specs[1].ExtraClaims["system_role"])

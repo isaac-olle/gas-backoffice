@@ -19,7 +19,7 @@ type Service struct {
 	accessTokenGenerator  auth.TokenGenerator
 	refreshTokenGenerator auth.RefreshTokenGenerator
 	csrfVerifier          auth.CSRFTokenVerifier
-	sessionRepository     auth.SessionRepository
+	refreshTokens         auth.RefreshTokenRepository
 	authorization         auth.RefreshAuthorizationRepository
 	eventBus              event.Bus
 }
@@ -28,14 +28,14 @@ func NewService(refreshTokenVerifier auth.RefreshTokenVerifier,
 	accessTokenGenerator auth.TokenGenerator,
 	refreshTokenGenerator auth.RefreshTokenGenerator,
 	csrfVerifier auth.CSRFTokenVerifier,
-	sessionRepository auth.SessionRepository,
+	refreshTokens auth.RefreshTokenRepository,
 	authorization auth.RefreshAuthorizationRepository,
 	eventBus event.Bus) *Service {
 	return &Service{refreshTokenVerifier: refreshTokenVerifier,
 		accessTokenGenerator:  accessTokenGenerator,
 		refreshTokenGenerator: refreshTokenGenerator,
 		csrfVerifier:          csrfVerifier,
-		sessionRepository:     sessionRepository,
+		refreshTokens:         refreshTokens,
 		authorization:         authorization,
 		eventBus:              eventBus}
 }
@@ -50,13 +50,6 @@ func (s *Service) Refresh(ctx context.Context, qry *Query) (any, error) {
 	if err != nil {
 		return nil, app_errors.UnauthorizedError("INVALID_REFRESH_TOKEN").WithCause(err, false)
 	}
-	if s.sessionRepository != nil {
-		active, checkErr := s.sessionRepository.IsActive(ctx, claims.SessionID)
-		if checkErr != nil || !active {
-			return nil, app_errors.UnauthorizedError("INVALID_REFRESH_TOKEN")
-		}
-	}
-
 	if s.csrfVerifier != nil {
 		if err := s.csrfVerifier.Verify(ctx, claims.SessionID, qry.csrfToken); err != nil {
 			return nil, err
@@ -82,6 +75,13 @@ func (s *Service) Refresh(ctx context.Context, qry *Query) (any, error) {
 	refreshToken, err := s.refreshTokenGenerator.GenerateRefreshToken(ctx, session)
 	if err != nil {
 		return nil, app_errors.InternalError(auth.ErrCannotCreateLoginSession).WithCause(err, false)
+	}
+	rotated, err := s.refreshTokens.RotateRefreshToken(ctx, claims.SessionID, claims.TokenID, session.RefreshTokenId())
+	if err != nil {
+		return nil, app_errors.InternalError(auth.ErrCannotCreateLoginSession).WithCause(err, false)
+	}
+	if !rotated {
+		return nil, app_errors.UnauthorizedError("INVALID_REFRESH_TOKEN")
 	}
 	s.eventBus.Publish(ctx, session.PullDomainEvents())
 	return Result{AccessToken: accessToken, RefreshToken: refreshToken}, nil

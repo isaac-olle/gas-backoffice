@@ -77,6 +77,10 @@ Protected backoffice routes require the signed payload claim
 Existing browser sessions can renew an untyped access token with a valid
 refresh cookie. See [ADR-007](../adr/0007-distinguish-backoffice-access-and-refresh-tokens.md).
 
+The backoffice authentication service checks the session and verifies CSRF for cookie-authenticated
+writes. The CSRF recovery query and logout command resolve the session from the cookies in their
+application services. The HTTP adapters extract credentials, dispatch the request and write the response.
+
 ### System administrator token
 
 ```json

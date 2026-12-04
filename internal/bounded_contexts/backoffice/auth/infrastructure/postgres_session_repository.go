@@ -36,9 +36,9 @@ func (r *PostgresSessionRepository) SaveSession(ctx context.Context, session *au
 		encryptedCSRFToken = &encrypted
 	}
 	_, err := r.postgres.Exec(ctx, `
-		INSERT INTO backoffice.sessions (id, user_id, user_role, csrf_token)
-		VALUES ($1, $2, $3, $4)
-	`, p.SessionId, p.UserId, p.Role, encryptedCSRFToken)
+		INSERT INTO backoffice.sessions (id, user_id, user_role, csrf_token, refresh_token_id)
+		VALUES ($1, $2, $3, $4, $5)
+	`, p.SessionId, p.UserId, p.Role, encryptedCSRFToken, session.RefreshTokenId().UUID)
 	if err != nil {
 		return fmt.Errorf("save backoffice session: %w", err)
 	}
@@ -104,4 +104,30 @@ func (r *PostgresSessionRepository) Logout(ctx context.Context, id ids.SessionId
 	return nil
 }
 
+func (r *PostgresSessionRepository) IsCurrentRefreshToken(ctx context.Context, sessionID ids.SessionId, tokenID ids.RefreshTokenId) (bool, error) {
+	var current bool
+	err := r.postgres.QueryRow(ctx, `
+		SELECT EXISTS (
+			SELECT 1 FROM backoffice.sessions
+			WHERE id = $1 AND refresh_token_id = $2 AND logged_out_at IS NULL
+		)
+	`, sessionID.String(), tokenID.UUID).Scan(&current)
+	if err != nil {
+		return false, fmt.Errorf("check backoffice refresh token: %w", err)
+	}
+	return current, nil
+}
+
+func (r *PostgresSessionRepository) RotateRefreshToken(ctx context.Context, sessionID ids.SessionId, current, replacement ids.RefreshTokenId) (bool, error) {
+	tag, err := r.postgres.Exec(ctx, `
+		UPDATE backoffice.sessions SET refresh_token_id = $3
+		WHERE id = $1 AND refresh_token_id = $2 AND logged_out_at IS NULL
+	`, sessionID.String(), current.UUID, replacement.UUID)
+	if err != nil {
+		return false, fmt.Errorf("rotate backoffice refresh token: %w", err)
+	}
+	return tag.RowsAffected() == 1, nil
+}
+
 var _ auth.SessionRepository = (*PostgresSessionRepository)(nil)
+var _ auth.RefreshTokenRepository = (*PostgresSessionRepository)(nil)
