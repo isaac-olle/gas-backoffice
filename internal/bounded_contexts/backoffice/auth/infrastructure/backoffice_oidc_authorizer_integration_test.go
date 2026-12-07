@@ -77,7 +77,7 @@ func TestIntegrationOidcAuthorizerConnect(t *testing.T) {
 				t.Cleanup(server.Close)
 				endpoint = server.URL
 			}
-			got, err := newAuthorizer(endpoint, tt.encryptErr).Connect(context.Background(), &auth.IdpConfig{IdpReferenceName: "google"})
+			got, err := newAuthorizer(endpoint, tt.encryptErr).Connect(context.Background(), &auth.IdpConfig{IdpReferenceName: "google"}, auth.LoginBindingHash{})
 			require.Equal(t, tt.wantErr, err != nil)
 			if tt.wantErr {
 				return

@@ -1,8 +1,7 @@
 package modules
 
 import (
-	"time"
-
+	"github.com/isaac-olle/gas-backoffice/internal/bounded_contexts/backoffice/auth"
 	"github.com/isaac-olle/gas-backoffice/internal/bounded_contexts/backoffice/auth/application/authenticate"
 	sessionExchangeToken "github.com/isaac-olle/gas-backoffice/internal/bounded_contexts/backoffice/auth/application/create_session"
 	"github.com/isaac-olle/gas-backoffice/internal/bounded_contexts/backoffice/auth/application/get_csrf_token"
@@ -216,7 +215,7 @@ func RegisterBackoffice(
 	idpConfigRepo := authInfra.NewPostgresIdpConfigRepository(pool)
 
 	codeVerifierGenerator := oidc.NewRandomCodeVerifierGenerator()
-	stateEncoder := oidc.NewStateEncoder(10*time.Minute, encrypter)
+	stateEncoder := oidc.NewStateEncoder(auth.LoginStateTTL, encrypter)
 	requestBuilder := oidc.NewRequestBuilder(codeVerifierGenerator, stateEncoder)
 	authorizer := authInfra.NewOidcAuthorizer(
 		requestBuilder, authorizeEndpoint, backofficeClientId, backofficeClientRedirectUri,

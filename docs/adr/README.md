@@ -9,3 +9,5 @@
 - [ADR-007 — Distinguish backoffice access and refresh tokens](0007-distinguish-backoffice-access-and-refresh-tokens.md) · Accepted
 - [ADR-008 — Rotate backoffice refresh tokens on use](0008-rotate-backoffice-refresh-tokens-on-use.md) · Accepted
 - [ADR-009 — Validate and consume client assertions before issuing tokens](0009-validate-and-consume-client-assertions.md) · Accepted
+- [ADR-010 — Bind federated login to the browser](0010-bind-federated-login-to-the-browser.md) · Accepted
+- [ADR-011 — Limit backoffice sessions to eight hours](0011-limit-backoffice-session-lifetime.md) · Accepted

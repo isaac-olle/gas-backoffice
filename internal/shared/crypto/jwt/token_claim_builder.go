@@ -7,11 +7,12 @@ import "time"
 // caller); sub/aud/jti/extraClaims come from the caller's request as-is,
 // since TokenClaimBuilder has no business interpreting them.
 type TokenClaimBuilder struct {
-	iss         string
-	sub         string
-	aud         string
-	jti         string
-	extraClaims map[string]any
+	iss                string
+	sub                string
+	aud                string
+	jti                string
+	extraClaims        map[string]any
+	expirationDeadline time.Time
 }
 
 func NewTokenClaimBuilder(iss, sub, aud, jti string, extraClaims map[string]any) *TokenClaimBuilder {
@@ -34,8 +35,17 @@ func (b *TokenClaimBuilder) Build(expiresIn time.Duration) map[string]any {
 	}
 
 	now := time.Now()
+	expiresAt := now.Add(expiresIn)
+	if !b.expirationDeadline.IsZero() && b.expirationDeadline.Before(expiresAt) {
+		expiresAt = b.expirationDeadline
+	}
 	claims["iat"] = now.Unix()
-	claims["exp"] = now.Add(expiresIn).Unix()
+	claims["exp"] = expiresAt.Unix()
 
 	return claims
+}
+
+func (b *TokenClaimBuilder) WithExpirationDeadline(deadline time.Time) *TokenClaimBuilder {
+	b.expirationDeadline = deadline
+	return b
 }

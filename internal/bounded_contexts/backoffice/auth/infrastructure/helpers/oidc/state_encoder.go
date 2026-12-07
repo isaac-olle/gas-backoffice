@@ -1,19 +1,22 @@
 package oidc
 
 import (
+	"crypto/sha256"
 	"encoding/base64"
 	"encoding/json"
 	"fmt"
+	"time"
+
 	"github.com/isaac-olle/gas-backoffice/internal/bounded_contexts/backoffice/auth"
 	"github.com/isaac-olle/gas-backoffice/internal/bounded_contexts/backoffice/auth/vos"
 	"github.com/isaac-olle/gas-backoffice/internal/shared/persistance"
-	"time"
 )
 
 type statePayload struct {
 	CodeVerifier     string `json:"code_verifier"`
 	Exp              int64  `json:"exp"`
 	IdpReferenceName string `json:"idp_reference_name"`
+	LoginBindingHash []byte `json:"login_binding_hash"`
 }
 
 type StateEncoder struct {
@@ -29,11 +32,12 @@ func NewStateEncoder(stateTTl time.Duration,
 	}
 }
 
-func (s *StateEncoder) EncodeState(codeVerifier vos.CodeVerifier, idpReferenceName string) (string, error) {
+func (s *StateEncoder) EncodeState(codeVerifier vos.CodeVerifier, idpReferenceName string, bindingHash auth.LoginBindingHash) (string, error) {
 	payload := statePayload{
 		CodeVerifier:     codeVerifier.String(),
 		Exp:              time.Now().Add(s.stateTTl).Unix(),
 		IdpReferenceName: idpReferenceName,
+		LoginBindingHash: bindingHash[:],
 	}
 	raw, err := json.Marshal(payload)
 	if err != nil {
@@ -64,15 +68,22 @@ func (s *StateEncoder) DecodeState(encodedState string) (auth.AuthorizationState
 		return auth.AuthorizationState{}, fmt.Errorf("malformed state payload: %w", err)
 	}
 
-	if time.Now().Unix() > payload.Exp {
+	if time.Now().Unix() >= payload.Exp {
 		return auth.AuthorizationState{}, fmt.Errorf("state token expired")
 	}
 
 	if payload.CodeVerifier == "" {
 		return auth.AuthorizationState{}, fmt.Errorf("missing code_verifier in state")
 	}
+	if len(payload.LoginBindingHash) != sha256.Size {
+		return auth.AuthorizationState{}, fmt.Errorf("invalid login binding in state")
+	}
 
-	return auth.AuthorizationState{CodeVerifier: payload.CodeVerifier, IdpReferenceName: payload.IdpReferenceName}, nil
+	return auth.AuthorizationState{
+		CodeVerifier:     payload.CodeVerifier,
+		IdpReferenceName: payload.IdpReferenceName,
+		LoginBindingHash: auth.LoginBindingHash(payload.LoginBindingHash),
+	}, nil
 }
 
 func toURLSafeState(encrypted string) (string, error) {

@@ -294,10 +294,14 @@ v2/tests/{unit,integration}/, v2/tests/support.py
 - Path-param middlewares parse `:xxx_id` into the typed id and put it in the context (bad id → `400`).
 - Order on a route group: request id, error middleware, authentication, role, subscription, path params,
   handler.
+- The backoffice federated login service validates the browser cookie against the encrypted login state
+  before exchanging the authorization code ([ADR-010](docs/adr/0010-bind-federated-login-to-the-browser.md)).
 - Backoffice JWT verification checks the expected signed `typ` claim. Protected routes use
   `backoffice_access`; session refresh uses `backoffice_refresh`. See [ADR-007](docs/adr/0007-distinguish-backoffice-access-and-refresh-tokens.md).
 - Backoffice refresh tokens carry a signed `jti`. Rotate the session's current ID atomically before
   sending replacement cookies. See [ADR-008](docs/adr/0008-rotate-backoffice-refresh-tokens-on-use.md).
+- Backoffice sessions expire eight hours after login. Access tokens last up to one hour, and refresh
+  tokens share the original session deadline. See [ADR-011](docs/adr/0011-limit-backoffice-session-lifetime.md).
 - Security verifies `private_key_jwt` against the configured token endpoint audience. The protocol
   adapter checks reuse of the verified `jti` within its process. See [ADR-009](docs/adr/0009-validate-and-consume-client-assertions.md).
 - **Chain of responsibility:** `HandlerChain` runs several handlers in one transaction; the error middleware

@@ -4,6 +4,7 @@ package infrastructure_test
 
 import (
 	"context"
+	"crypto/sha256"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -11,6 +12,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/isaac-olle/gas-backoffice/internal/bounded_contexts/backoffice/auth"
 	"github.com/isaac-olle/gas-backoffice/internal/bounded_contexts/backoffice/auth/infrastructure"
 	"github.com/isaac-olle/gas-backoffice/internal/bounded_contexts/backoffice/auth/infrastructure/helpers/oidc"
 	"github.com/isaac-olle/gas-backoffice/internal/shared/request_id"
@@ -78,13 +80,15 @@ func TestIntegrationTokenRedirectMatchesAuthorizationRedirect(t *testing.T) {
 	encoder := oidc.NewStateEncoder(time.Minute, stateTestEncrypter{})
 	builder := oidc.NewRequestBuilder(oidc.NewRandomCodeVerifierGenerator(), encoder)
 	const redirectTemplate = "https://app.example/callback/:idp_reference_name"
-	authorizationURL, err := builder.Build(redirectTemplate, "client", "google", "https://gas.example/oidc/authorize")
+	bindingHash := auth.LoginBindingHash(sha256.Sum256([]byte("login-binding")))
+	authorizationURL, err := builder.Build(redirectTemplate, "client", "google", "https://gas.example/oidc/authorize", bindingHash)
 	require.NoError(t, err)
 	parsed, err := url.Parse(authorizationURL)
 	require.NoError(t, err)
 	state, err := encoder.DecodeState(parsed.Query().Get("state"))
 	require.NoError(t, err)
 	require.Equal(t, "google", state.IdpReferenceName)
+	require.Equal(t, bindingHash, state.LoginBindingHash)
 	var receivedRedirect string
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if err := r.ParseForm(); err != nil {

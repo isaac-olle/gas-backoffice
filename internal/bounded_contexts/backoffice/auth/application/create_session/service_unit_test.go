@@ -2,6 +2,7 @@ package create_session_test
 
 import (
 	"context"
+	"crypto/sha256"
 	"errors"
 	"testing"
 
@@ -15,12 +16,13 @@ import (
 )
 
 type createSessionDecoder struct {
-	verifier string
-	err      error
+	verifier    string
+	bindingHash auth.LoginBindingHash
+	err         error
 }
 
 func (d *createSessionDecoder) DecodeState(string) (auth.AuthorizationState, error) {
-	return auth.AuthorizationState{CodeVerifier: d.verifier, IdpReferenceName: "google"}, d.err
+	return auth.AuthorizationState{CodeVerifier: d.verifier, IdpReferenceName: "google", LoginBindingHash: d.bindingHash}, d.err
 }
 
 type createSessionTokenClient struct {
@@ -95,6 +97,7 @@ func (b *createSessionBus) Publish(_ context.Context, e []event.Event) { b.event
 
 func TestExchange(t *testing.T) {
 	t.Parallel()
+	const loginBinding = "login-binding"
 	validProjection := &user_projection.UserProjection{UserId: ids.NewUserId().String(), Email: "ada@example.com", SystemRole: "system_administrator", AdminId: ids.NewUserId().String()}
 	tests := []struct {
 		name                                                                   string
@@ -116,7 +119,7 @@ func TestExchange(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
-			decoder := &createSessionDecoder{verifier: "pkce-verifier", err: tt.decoderErr}
+			decoder := &createSessionDecoder{verifier: "pkce-verifier", bindingHash: sha256.Sum256([]byte(loginBinding)), err: tt.decoderErr}
 			client := &createSessionTokenClient{
 				result: auth.TokenExchangeResult{Email: "ada@example.com", Picture: "picture-url", EmailVerified: !tt.unverifiedEmail},
 				err:    tt.exchangeErr,
@@ -126,7 +129,7 @@ func TestExchange(t *testing.T) {
 			refresh := &createSessionRefreshGenerator{token: "refresh-token", err: tt.refreshErr}
 			sessions, bus := &createSessionRepository{saveErr: tt.saveErr}, &createSessionBus{}
 			service := create_session.NewService(client, decoder, projection, access, refresh, createSessionCSRFGenerator{}, sessions, bus)
-			result, err := service.Exchange(context.Background(), create_session.NewQuery("auth-code", "encoded-state"))
+			result, err := service.Exchange(context.Background(), create_session.NewQuery("auth-code", "encoded-state", loginBinding))
 			require.Equal(t, tt.wantErr, err != nil)
 			if tt.wantErr {
 				require.Nil(t, result)
@@ -144,13 +147,47 @@ func TestExchange(t *testing.T) {
 			}
 			got, ok := result.(create_session.Result)
 			require.True(t, ok)
-			require.Equal(t, create_session.Result{AccessToken: "access-token", RefreshToken: "refresh-token", CSRFToken: "csrf-token"}, got)
+			require.Equal(t, "access-token", got.AccessToken)
+			require.Equal(t, "refresh-token", got.RefreshToken)
+			require.Equal(t, "csrf-token", got.CSRFToken)
+			require.Equal(t, sessions.session.AccessExpiresAt(), got.AccessExpiresAt)
+			require.Equal(t, sessions.session.ExpiresAt(), got.SessionExpiresAt)
+			require.Equal(t, auth.SessionTTL-auth.AccessTokenTTL, got.SessionExpiresAt.Sub(got.AccessExpiresAt))
 			require.Equal(t, "pkce-verifier", client.verifier)
 			require.Equal(t, "google", client.idpReferenceName)
 			require.Equal(t, "ada@example.com", projection.email)
 			require.Equal(t, 1, sessions.saved)
 			require.Equal(t, "csrf-token", sessions.session.ToPrimitives().CSRFToken)
 			require.Equal(t, 1, bus.events)
+		})
+	}
+}
+
+func TestExchangeRejectsCallbackWithoutMatchingBrowserCookie(t *testing.T) {
+	t.Parallel()
+
+	const loginBinding = "login-binding"
+	for _, tt := range []struct {
+		name   string
+		cookie string
+	}{
+		{name: "missing cookie"},
+		{name: "cookie from another login", cookie: "different-binding"},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			client := &createSessionTokenClient{}
+			decoder := &createSessionDecoder{verifier: "pkce-verifier", bindingHash: sha256.Sum256([]byte(loginBinding))}
+			service := create_session.NewService(client, decoder, nil, nil, nil, nil, nil, nil)
+
+			result, err := service.Exchange(context.Background(), create_session.NewQuery("auth-code", "encoded-state", tt.cookie))
+
+			require.Nil(t, result)
+			var appError *app_errors.AppError
+			require.ErrorAs(t, err, &appError)
+			require.Equal(t, app_errors.BadRequestErrorType, appError.Type)
+			require.Equal(t, auth.ErrCannotExchangeToken, appError.Code)
+			require.Empty(t, client.code)
 		})
 	}
 }

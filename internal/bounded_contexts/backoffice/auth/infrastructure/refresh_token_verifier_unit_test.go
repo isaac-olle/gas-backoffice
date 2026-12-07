@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"testing"
+	"time"
 
 	"github.com/isaac-olle/gas-backoffice/internal/bounded_contexts/backoffice/auth/infrastructure"
 	"github.com/isaac-olle/gas-backoffice/internal/shared/buses/query"
@@ -23,11 +24,15 @@ func (b refreshClaimsBus) Dispatch(context.Context, query.Query) (any, error) {
 type currentRefreshToken struct {
 	sessionID ids.SessionId
 	tokenID   ids.RefreshTokenId
+	expiresAt time.Time
 	err       error
 }
 
-func (r currentRefreshToken) IsCurrentRefreshToken(_ context.Context, sessionID ids.SessionId, tokenID ids.RefreshTokenId) (bool, error) {
-	return r.sessionID == sessionID && r.tokenID == tokenID, r.err
+func (r currentRefreshToken) FindCurrentRefreshTokenExpiry(_ context.Context, sessionID ids.SessionId, tokenID ids.RefreshTokenId) (time.Time, error) {
+	if r.sessionID != sessionID || r.tokenID != tokenID {
+		return time.Time{}, r.err
+	}
+	return r.expiresAt, r.err
 }
 
 func (currentRefreshToken) RotateRefreshToken(context.Context, ids.SessionId, ids.RefreshTokenId, ids.RefreshTokenId) (bool, error) {
@@ -40,6 +45,7 @@ func TestRefreshTokenVerifierChecksCurrentTokenID(t *testing.T) {
 	sessionID := ids.NewSessionId()
 	tokenID := ids.NewRefreshTokenId()
 	userID := ids.NewUserId().String()
+	expiresAt := time.Now().Add(time.Hour)
 	for _, tt := range []struct {
 		name        string
 		jti         any
@@ -59,7 +65,7 @@ func TestRefreshTokenVerifierChecksCurrentTokenID(t *testing.T) {
 				claims["jti"] = tt.jti
 			}
 			verifier := infrastructure.NewRefreshTokenVerifier(refreshClaimsBus{claims: claims}, "gas",
-				currentRefreshToken{sessionID: sessionID, tokenID: tokenID, err: tt.repoErr})
+				currentRefreshToken{sessionID: sessionID, tokenID: tokenID, expiresAt: expiresAt, err: tt.repoErr})
 			result, err := verifier.Verify(context.Background(), "refresh-token")
 			if tt.expectedErr != "" {
 				require.ErrorContains(t, err, tt.expectedErr)
@@ -70,6 +76,7 @@ func TestRefreshTokenVerifierChecksCurrentTokenID(t *testing.T) {
 			require.Equal(t, sessionID, result.SessionID)
 			require.Equal(t, tokenID, result.TokenID)
 			require.Equal(t, userID, result.UserID)
+			require.Equal(t, expiresAt, result.SessionExpiresAt)
 		})
 	}
 }

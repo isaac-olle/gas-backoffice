@@ -2,6 +2,8 @@ package auth
 
 import (
 	"context"
+	"crypto/sha256"
+	"time"
 
 	"github.com/isaac-olle/gas-backoffice/internal/bounded_contexts/backoffice/auth/vos"
 	"github.com/isaac-olle/gas-backoffice/internal/shared/domain/vo"
@@ -12,6 +14,7 @@ const (
 	TokenTypeClaim   = "typ"
 	AccessTokenType  = "backoffice_access"
 	RefreshTokenType = "backoffice_refresh"
+	LoginStateTTL    = 10 * time.Minute
 )
 
 // SessionRepository persists the server-side state that makes JWT sessions
@@ -23,17 +26,21 @@ type SessionRepository interface {
 }
 
 type RefreshTokenRepository interface {
-	IsCurrentRefreshToken(ctx context.Context, sessionID ids.SessionId, tokenID ids.RefreshTokenId) (bool, error)
+	// FindCurrentRefreshTokenExpiry returns a zero time if the token or its session is no longer active.
+	FindCurrentRefreshTokenExpiry(ctx context.Context, sessionID ids.SessionId, tokenID ids.RefreshTokenId) (time.Time, error)
 	RotateRefreshToken(ctx context.Context, sessionID ids.SessionId, current, replacement ids.RefreshTokenId) (bool, error)
 }
 
 type IdpConnector interface {
-	Connect(ctx context.Context, idp *IdpConfig) (string, error)
+	Connect(ctx context.Context, idp *IdpConfig, bindingHash LoginBindingHash) (string, error)
 }
+
+type LoginBindingHash [sha256.Size]byte
 
 type AuthorizationState struct {
 	CodeVerifier     string
 	IdpReferenceName string
+	LoginBindingHash LoginBindingHash
 }
 
 type StateDecoder interface {
@@ -64,10 +71,11 @@ type RefreshTokenGenerator interface {
 }
 
 type RefreshTokenClaims struct {
-	SessionID ids.SessionId
-	TokenID   ids.RefreshTokenId
-	UserID    string
-	Picture   string
+	SessionID        ids.SessionId
+	TokenID          ids.RefreshTokenId
+	UserID           string
+	Picture          string
+	SessionExpiresAt time.Time
 }
 
 type RefreshTokenVerifier interface {

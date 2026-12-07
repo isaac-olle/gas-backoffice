@@ -29,7 +29,9 @@ func (g *JwtTokenGenerator) Generate(_ context.Context, iss string, spec key_pai
 		return "", fmt.Errorf("build token header: %w", err)
 	}
 
-	claims := jwt.NewTokenClaimBuilder(iss, spec.Sub, spec.Aud, spec.JTI, spec.ExtraClaims).Build(expiresIn)
+	claims := jwt.NewTokenClaimBuilder(iss, spec.Sub, spec.Aud, spec.JTI, spec.ExtraClaims).
+		WithExpirationDeadline(spec.ExpirationDeadline).
+		Build(expiresIn)
 
 	token, err := jwt.NewTokenSigner(signingKey).Sign(header, claims)
 	if err != nil {

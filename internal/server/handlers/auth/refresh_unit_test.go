@@ -4,6 +4,7 @@ import (
 	"errors"
 	"net/http"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -30,7 +31,10 @@ func TestRefreshHandler_Execute(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
-			queries := handlerstest.NewQueryBus(refresh_session.Result{AccessToken: "access-token", RefreshToken: "new-refresh-token"}, tt.busErr)
+			expiresAt := time.Now().Add(20 * time.Minute)
+			queries := handlerstest.NewQueryBus(refresh_session.Result{
+				AccessToken: "access-token", RefreshToken: "new-refresh-token", AccessExpiresAt: expiresAt, SessionExpiresAt: expiresAt,
+			}, tt.busErr)
 			h := auth.NewRefreshHandler(queries)
 			_, c := handlerstest.NewCtx(http.MethodPost, nil)
 			if tt.token != "" {
@@ -45,9 +49,24 @@ func TestRefreshHandler_Execute(t *testing.T) {
 			require.NoError(t, err)
 			require.NoError(t, h.Success(c, result))
 			assert.Equal(t, http.StatusNoContent, c.Writer.Status())
-			assert.Contains(t, c.Writer.Header().Values("Set-Cookie"), authenticators.AccessTokenCookieName+"=access-token; Path=/; Max-Age=3600; HttpOnly; Secure; SameSite=None")
-			assert.Contains(t, c.Writer.Header().Values("Set-Cookie"), authenticators.RefreshTokenCookieName+"=new-refresh-token; Path=/v1/backoffice/auth; Max-Age=2592000; HttpOnly; Secure; SameSite=None")
-			assert.Contains(t, c.Writer.Header().Values("Set-Cookie"), authenticators.RefreshTokenCookieName+"=; Path=/; Max-Age=0; HttpOnly; Secure; SameSite=None")
+			cookies := (&http.Response{Header: c.Writer.Header()}).Cookies()
+			require.Len(t, cookies, 3)
+			assert.Equal(t, authenticators.AccessTokenCookieName, cookies[0].Name)
+			assert.Equal(t, "access-token", cookies[0].Value)
+			assert.Equal(t, "/", cookies[0].Path)
+			assert.Equal(t, authenticators.RefreshTokenCookieName, cookies[1].Name)
+			assert.Equal(t, "new-refresh-token", cookies[1].Value)
+			assert.Equal(t, "/v1/backoffice/auth", cookies[1].Path)
+			assert.InDelta(t, 1200, cookies[0].MaxAge, 5)
+			assert.Equal(t, cookies[0].MaxAge, cookies[1].MaxAge)
+			assert.Equal(t, authenticators.RefreshTokenCookieName, cookies[2].Name)
+			assert.Equal(t, "/", cookies[2].Path)
+			assert.Equal(t, -1, cookies[2].MaxAge)
+			for _, cookie := range cookies {
+				assert.True(t, cookie.HttpOnly)
+				assert.True(t, cookie.Secure)
+				assert.Equal(t, http.SameSiteNoneMode, cookie.SameSite)
+			}
 		})
 	}
 }

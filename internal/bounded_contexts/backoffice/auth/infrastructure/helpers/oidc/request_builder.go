@@ -6,6 +6,8 @@ import (
 	"fmt"
 	"net/url"
 	"strings"
+
+	"github.com/isaac-olle/gas-backoffice/internal/bounded_contexts/backoffice/auth"
 )
 
 type RequestBuilder struct {
@@ -26,13 +28,14 @@ func (r *RequestBuilder) Build(
 	clientId,
 	idpReferenceName,
 	authorizeEndpoint string,
+	bindingHash auth.LoginBindingHash,
 ) (string, error) {
 	codeVerifier, err := r.codeVerifierGenerator.GenerateCodeVerifier()
 	if err != nil {
 		return "", fmt.Errorf("oidc: generate code verifier: %w", err)
 	}
 
-	state, err := r.stateEncoder.EncodeState(codeVerifier, idpReferenceName)
+	state, err := r.stateEncoder.EncodeState(codeVerifier, idpReferenceName, bindingHash)
 	if err != nil {
 		return "", fmt.Errorf("oidc: encode state: %w", err)
 	}

@@ -9,12 +9,13 @@ import (
 const QueryType query.Type = "query.backoffice.auth.create_session"
 
 type Query struct {
-	code  string
-	state string
+	code         string
+	state        string
+	loginBinding string
 }
 
-func NewQuery(code, state string) *Query {
-	return &Query{code: code, state: state}
+func NewQuery(code, state, loginBinding string) *Query {
+	return &Query{code: code, state: state, loginBinding: loginBinding}
 }
 
 func (q *Query) Type() query.Type { return QueryType }

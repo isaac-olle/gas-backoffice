@@ -22,14 +22,14 @@ func TestLoginHandler_Execute(t *testing.T) {
 		wantErr bool
 	}{
 		{name: "query error", busErr: errors.New("query failed"), wantErr: true},
-		{name: "success", result: initiate_login.Result{AuthorizationURL: "https://idp.example/authorize"}},
+		{name: "success", result: initiate_login.Result{AuthorizationURL: "https://idp.example/authorize", LoginBinding: "login-binding"}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
 			queries := handlerstest.NewQueryBus(tt.result, tt.busErr)
 			h := auth.NewLoginHandler(queries)
-			_, c := handlerstest.NewCtx(http.MethodGet, nil)
+			recorder, c := handlerstest.NewCtx(http.MethodGet, nil)
 			c.Request.URL.RawQuery = "idp_reference_name=google"
 			result, err := h.Execute(c)
 			if tt.wantErr {
@@ -40,6 +40,18 @@ func TestLoginHandler_Execute(t *testing.T) {
 			require.NoError(t, h.Success(c, result))
 			assert.Equal(t, http.StatusFound, c.Writer.Status())
 			assert.Equal(t, "https://idp.example/authorize", c.Writer.Header().Get("Location"))
+			assert.Equal(t, "no-store", c.Writer.Header().Get("Cache-Control"))
+			cookies := recorder.Result().Cookies()
+			require.Len(t, cookies, 1)
+			cookie := cookies[0]
+			assert.Equal(t, "__Host-backoffice_login", cookie.Name)
+			assert.Equal(t, "login-binding", cookie.Value)
+			assert.Equal(t, 600, cookie.MaxAge)
+			assert.Equal(t, "/", cookie.Path)
+			assert.Empty(t, cookie.Domain)
+			assert.Equal(t, http.SameSiteNoneMode, cookie.SameSite)
+			assert.True(t, cookie.Secure)
+			assert.True(t, cookie.HttpOnly)
 		})
 	}
 }

@@ -2,6 +2,7 @@ package initiate_login_test
 
 import (
 	"context"
+	"crypto/sha256"
 	"testing"
 
 	"github.com/isaac-olle/gas-backoffice/internal/bounded_contexts/backoffice/auth"
@@ -52,6 +53,8 @@ func TestInitiate(t *testing.T) {
 			result, ok := got.(initiate_login.Result)
 			require.True(t, ok)
 			require.Equal(t, tt.wantURL, result.AuthorizationURL)
+			require.NotEmpty(t, result.LoginBinding)
+			require.Equal(t, auth.LoginBindingHash(sha256.Sum256([]byte(result.LoginBinding))), connector.gotBindingHash)
 			require.Same(t, repo.idp, connector.got)
 			require.Equal(t, tt.referenceName, repo.gotName.String())
 		})

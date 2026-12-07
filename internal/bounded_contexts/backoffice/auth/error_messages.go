@@ -15,4 +15,5 @@ var (
 	ErrInvalidIdpReferenceName  app_errors.ErrorCode = "INVALID_IDP_REFERENCE_NAME"
 	ErrCannotCreateLoginSession app_errors.ErrorCode = "CANNOT_CREATE_LOGIN_SESSION"
 	ErrCannotLogoutSession      app_errors.ErrorCode = "CANNOT_LOGOUT_SESSION"
+	ErrInvalidRefreshToken      app_errors.ErrorCode = "INVALID_REFRESH_TOKEN"
 )

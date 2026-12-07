@@ -55,16 +55,18 @@ func (v *RefreshTokenVerifier) Verify(ctx context.Context, token string) (*auth.
 	if err != nil {
 		return nil, fmt.Errorf("refresh token has an invalid jti claim: %w", err)
 	}
-	current, err := v.tokens.IsCurrentRefreshToken(ctx, sessionID, tokenID)
+	expiresAt, err := v.tokens.FindCurrentRefreshTokenExpiry(ctx, sessionID, tokenID)
 	if err != nil {
 		return nil, err
 	}
-	if !current {
+	if expiresAt.IsZero() {
 		return nil, fmt.Errorf("refresh token is no longer current")
 	}
 
 	picture, _ := claims["picture"].(string)
-	return &auth.RefreshTokenClaims{SessionID: sessionID, TokenID: tokenID, UserID: userID, Picture: picture}, nil
+	return &auth.RefreshTokenClaims{
+		SessionID: sessionID, TokenID: tokenID, UserID: userID, Picture: picture, SessionExpiresAt: expiresAt,
+	}, nil
 }
 
 var _ auth.RefreshTokenVerifier = (*RefreshTokenVerifier)(nil)

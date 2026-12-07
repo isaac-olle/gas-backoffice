@@ -6,6 +6,7 @@ import (
 	"context"
 	"encoding/base64"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -48,9 +49,9 @@ func TestIntegrationPostgresSessionRepository(t *testing.T) {
 	require.NoError(t, err)
 	assert.True(t, active)
 
-	current, err := repo.IsCurrentRefreshToken(ctx, sessionID, session.RefreshTokenId())
+	expiresAt, err := repo.FindCurrentRefreshTokenExpiry(ctx, sessionID, session.RefreshTokenId())
 	require.NoError(t, err)
-	require.True(t, current)
+	require.WithinDuration(t, session.ExpiresAt(), expiresAt, time.Microsecond)
 
 	type rotationResult struct {
 		replacement ids.RefreshTokenId
@@ -72,14 +73,37 @@ func TestIntegrationPostgresSessionRepository(t *testing.T) {
 	require.NoError(t, first.err)
 	require.NoError(t, second.err)
 	require.NotEqual(t, first.rotated, second.rotated)
+	var currentID ids.RefreshTokenId
 	for _, result := range []rotationResult{first, second} {
-		current, err = repo.IsCurrentRefreshToken(ctx, sessionID, result.replacement)
+		deadline, err := repo.FindCurrentRefreshTokenExpiry(ctx, sessionID, result.replacement)
 		require.NoError(t, err)
-		assert.Equal(t, result.rotated, current)
+		if result.rotated {
+			currentID = result.replacement
+			assert.True(t, deadline.Equal(expiresAt))
+		} else {
+			assert.True(t, deadline.IsZero())
+		}
 	}
-	current, err = repo.IsCurrentRefreshToken(ctx, sessionID, session.RefreshTokenId())
+	deadline, err := repo.FindCurrentRefreshTokenExpiry(ctx, sessionID, session.RefreshTokenId())
 	require.NoError(t, err)
-	assert.False(t, current)
+	assert.True(t, deadline.IsZero())
+
+	_, err = pool.Exec(ctx, `UPDATE backoffice.sessions SET created_at = NOW() - INTERVAL '9 hours' WHERE id = $1`, sessionID.String())
+	require.NoError(t, err)
+	active, err = repo.IsActive(ctx, sessionID)
+	require.NoError(t, err)
+	assert.False(t, active)
+	deadline, err = repo.FindCurrentRefreshTokenExpiry(ctx, sessionID, currentID)
+	require.NoError(t, err)
+	assert.True(t, deadline.IsZero())
+	rotated, err := repo.RotateRefreshToken(ctx, sessionID, currentID, ids.NewRefreshTokenId())
+	require.NoError(t, err)
+	assert.False(t, rotated)
+	csrf, err := repo.FindActiveCSRFToken(ctx, sessionID)
+	require.NoError(t, err)
+	assert.Empty(t, csrf)
+	_, err = pool.Exec(ctx, `UPDATE backoffice.sessions SET created_at = NOW() WHERE id = $1`, sessionID.String())
+	require.NoError(t, err)
 
 	require.NoError(t, repo.Logout(ctx, sessionID))
 	active, err = repo.IsActive(ctx, sessionID)

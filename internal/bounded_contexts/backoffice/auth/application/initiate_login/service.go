@@ -2,14 +2,17 @@ package initiate_login
 
 import (
 	"context"
-	"github.com/isaac-olle/gas-backoffice/internal/bounded_contexts/backoffice/auth/vos"
+	"crypto/rand"
+	"crypto/sha256"
 
 	"github.com/isaac-olle/gas-backoffice/internal/bounded_contexts/backoffice/auth"
+	"github.com/isaac-olle/gas-backoffice/internal/bounded_contexts/backoffice/auth/vos"
 	"github.com/isaac-olle/gas-backoffice/internal/shared/app_errors"
 )
 
 type Result struct {
 	AuthorizationURL string
+	LoginBinding     string
 }
 
 type Service struct {
@@ -47,11 +50,12 @@ func (s *Service) Initiate(ctx context.Context, qry *Query) (any, error) {
 			WithDescription("identity provider not found or disabled")
 	}
 
-	authURL, err := s.connector.Connect(ctx, idp)
+	loginBinding := rand.Text()
+	authURL, err := s.connector.Connect(ctx, idp, sha256.Sum256([]byte(loginBinding)))
 	if err != nil {
 		return nil, app_errors.InternalError(auth.ErrInitiateLoginFailed).
 			WithDescription("failed to initiate login").WithCause(err, false)
 	}
 
-	return Result{AuthorizationURL: authURL}, nil
+	return Result{AuthorizationURL: authURL, LoginBinding: loginBinding}, nil
 }

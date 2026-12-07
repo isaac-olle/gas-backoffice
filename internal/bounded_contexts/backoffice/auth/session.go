@@ -1,15 +1,19 @@
 package auth
 
 import (
+	"time"
+
 	"github.com/isaac-olle/gas-backoffice/internal/shared/app_errors"
 	"github.com/isaac-olle/gas-backoffice/internal/shared/domain/aggregate"
 	"github.com/isaac-olle/gas-backoffice/internal/shared/domain/vo"
 	"github.com/isaac-olle/gas-backoffice/internal/shared/domain/vo/ids"
 	"github.com/isaac-olle/gas-backoffice/internal/shared/events/backoffice"
-	"time"
 )
 
-const SessionTTL = time.Hour * 24
+const (
+	SessionTTL     = 8 * time.Hour
+	AccessTokenTTL = time.Hour
+)
 
 var sessionAggregateName aggregate.Name = aggregate.Session
 
@@ -23,6 +27,7 @@ type Session struct {
 	userId          ids.UserId
 	adminId         ids.UserId
 	expiresAt       time.Time
+	accessExpiresAt time.Time
 	role            vo.Role
 	subscriptionIds []ids.SubscriptionId
 	memberships     []vo.SubscriptionMembership
@@ -52,22 +57,32 @@ func NewSessionWithMembershipsAndPicture(
 	return session, nil
 }
 
-func NewSessionWithIdAndMemberships(sessionId ids.SessionId, userIdString, roleString, adminIdString, picture string, memberships []vo.SubscriptionMembership) (*Session, error) {
-	return newSessionWithId(sessionId, userIdString, roleString, adminIdString, picture, memberships)
+func RefreshSession(sessionId ids.SessionId, userIdString, roleString, adminIdString, picture string, memberships []vo.SubscriptionMembership, expiresAt time.Time) (*Session, error) {
+	now := time.Now()
+	if !expiresAt.After(now) {
+		return nil, app_errors.UnauthorizedError(ErrInvalidRefreshToken).
+			WithDescription("the backoffice session has expired")
+	}
+	return newSessionWithId(sessionId, userIdString, roleString, adminIdString, picture, memberships, now, expiresAt)
 }
 
 func newSession(userIdString, roleString, adminIdString, picture string, memberships []vo.SubscriptionMembership, rawSubscriptionIdArgs ...[]string) (*Session, error) {
 	sessionId := ids.NewSessionId()
-	return newSessionWithId(sessionId, userIdString, roleString, adminIdString, picture, memberships, rawSubscriptionIdArgs...)
+	now := time.Now()
+	return newSessionWithId(sessionId, userIdString, roleString, adminIdString, picture, memberships, now, now.Add(SessionTTL), rawSubscriptionIdArgs...)
 }
 
 func newSessionWithId(
 	sessionId ids.SessionId,
 	userIdString, roleString, adminIdString, picture string,
 	memberships []vo.SubscriptionMembership,
+	now, expiresAt time.Time,
 	rawSubscriptionIdArgs ...[]string,
 ) (*Session, error) {
-	expiresAt := time.Now().Add(SessionTTL)
+	accessExpiresAt := now.Add(AccessTokenTTL)
+	if accessExpiresAt.After(expiresAt) {
+		accessExpiresAt = expiresAt
+	}
 
 	errorArray := app_errors.NewEmptyErrorArray()
 
@@ -118,6 +133,7 @@ func newSessionWithId(
 		userId:          userId,
 		adminId:         adminId,
 		expiresAt:       expiresAt,
+		accessExpiresAt: accessExpiresAt,
 		role:            role,
 		subscriptionIds: subscriptionIds,
 		memberships:     memberships,
@@ -129,4 +145,12 @@ func newSessionWithId(
 
 func (s *Session) RefreshTokenId() ids.RefreshTokenId {
 	return s.refreshTokenId
+}
+
+func (s *Session) ExpiresAt() time.Time {
+	return s.expiresAt
+}
+
+func (s *Session) AccessExpiresAt() time.Time {
+	return s.accessExpiresAt
 }

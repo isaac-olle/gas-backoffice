@@ -2,6 +2,9 @@ package create_session
 
 import (
 	"context"
+	"crypto/sha256"
+	"crypto/subtle"
+	"time"
 
 	"github.com/isaac-olle/gas-backoffice/internal/bounded_contexts/backoffice/auth"
 	"github.com/isaac-olle/gas-backoffice/internal/bounded_contexts/backoffice/auth/domain/user_projection"
@@ -10,9 +13,11 @@ import (
 )
 
 type Result struct {
-	AccessToken  string
-	RefreshToken string
-	CSRFToken    string
+	AccessToken      string
+	RefreshToken     string
+	CSRFToken        string
+	AccessExpiresAt  time.Time
+	SessionExpiresAt time.Time
 }
 
 type Service struct {
@@ -55,6 +60,11 @@ func (s *Service) Exchange(ctx context.Context, qry *Query) (any, error) {
 		return nil, app_errors.BadRequestError(auth.ErrCannotExchangeToken).
 			WithDescription("error while decoding token").WithCause(err, false)
 	}
+	bindingHash := sha256.Sum256([]byte(qry.loginBinding))
+	if qry.loginBinding == "" || subtle.ConstantTimeCompare(bindingHash[:], state.LoginBindingHash[:]) != 1 {
+		return nil, app_errors.BadRequestError(auth.ErrCannotExchangeToken).
+			WithDescription("login state does not match this browser")
+	}
 
 	tokenResult, err := s.tokenClient.ExchangeCode(ctx, qry.code, state.CodeVerifier, state.IdpReferenceName)
 	if err != nil {
@@ -90,5 +100,8 @@ func (s *Service) Exchange(ctx context.Context, qry *Query) (any, error) {
 
 	s.eventBus.Publish(ctx, session.PullDomainEvents())
 
-	return Result{AccessToken: accessToken, RefreshToken: refreshToken, CSRFToken: session.ToPrimitives().CSRFToken}, nil
+	return Result{
+		AccessToken: accessToken, RefreshToken: refreshToken, CSRFToken: session.ToPrimitives().CSRFToken,
+		AccessExpiresAt: session.AccessExpiresAt(), SessionExpiresAt: session.ExpiresAt(),
+	}, nil
 }

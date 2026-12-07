@@ -14,7 +14,7 @@ import (
 
 const authorizeTimeout = 10 * time.Second
 
-var _ auth.IdpConnector = (auth.IdpConnector)(nil)
+var _ auth.IdpConnector = (*OidcAuthorizer)(nil)
 
 // OidcAuthorizer parla amb el nostre propi authorization server per HTTP, encara
 // que avui visqui al mateix procés. El backoffice és un client OIDC més del gas
@@ -55,8 +55,9 @@ func NewOidcAuthorizer(
 func (a *OidcAuthorizer) Connect(
 	ctx context.Context,
 	idp *auth.IdpConfig,
+	bindingHash auth.LoginBindingHash,
 ) (string, error) {
-	requestURL, err := a.requestBuilder.Build(a.redirectUri, a.clientId, idp.IdpReferenceName, a.authorizeEndpoint)
+	requestURL, err := a.requestBuilder.Build(a.redirectUri, a.clientId, idp.IdpReferenceName, a.authorizeEndpoint, bindingHash)
 	if err != nil {
 		return "", err
 	}

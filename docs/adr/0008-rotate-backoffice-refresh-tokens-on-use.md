@@ -39,5 +39,5 @@ and verified that exactly one succeeded and that logout prevented further rotati
 
 ## Still open
 
-The refresh JWT lifetime is 30 days from issuance. An absolute session lifetime and an inactivity
-limit require a separate policy.
+The original refresh JWT lifetime was 30 days from issuance. [ADR-011](0011-limit-backoffice-session-lifetime.md)
+sets an absolute session lifetime. An inactivity limit still requires a separate policy.

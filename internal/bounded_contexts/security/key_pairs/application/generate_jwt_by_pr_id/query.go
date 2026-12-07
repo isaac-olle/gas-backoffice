@@ -45,6 +45,12 @@ func (q *Query) WithJTI(jti string) *Query {
 	return q
 }
 
+// WithExpirationDeadline sets an upper bound on the token's expiration.
+func (q *Query) WithExpirationDeadline(deadline time.Time) *Query {
+	q.spec.ExpirationDeadline = deadline
+	return q
+}
+
 // WithExtraClaim adds a domain-specific claim (e.g. "scope", "email", "role")
 // that security has no business interpreting.
 func (q *Query) WithExtraClaim(name string, value any) *Query {

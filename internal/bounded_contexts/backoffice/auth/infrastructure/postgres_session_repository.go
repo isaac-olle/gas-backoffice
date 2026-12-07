@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"time"
 
 	"github.com/isaac-olle/gas-backoffice/internal/bounded_contexts/backoffice/auth"
 	"github.com/isaac-olle/gas-backoffice/internal/shared/domain/vo/ids"
@@ -17,6 +18,8 @@ type PostgresSessionRepository struct {
 	postgres  *sharedInfrastructure.PostgresRepository[*auth.Session]
 	encrypter persistance.Encrypter
 }
+
+const activeSessionCondition = "logged_out_at IS NULL AND created_at + make_interval(secs => $2) > clock_timestamp()"
 
 func NewPostgresSessionRepository(db *pgxpool.Pool, encrypter persistance.Encrypter) *PostgresSessionRepository {
 	return &PostgresSessionRepository{
@@ -36,9 +39,9 @@ func (r *PostgresSessionRepository) SaveSession(ctx context.Context, session *au
 		encryptedCSRFToken = &encrypted
 	}
 	_, err := r.postgres.Exec(ctx, `
-		INSERT INTO backoffice.sessions (id, user_id, user_role, csrf_token, refresh_token_id)
-		VALUES ($1, $2, $3, $4, $5)
-	`, p.SessionId, p.UserId, p.Role, encryptedCSRFToken, session.RefreshTokenId().UUID)
+		INSERT INTO backoffice.sessions (id, user_id, user_role, csrf_token, refresh_token_id, created_at)
+		VALUES ($1, $2, $3, $4, $5, $6)
+	`, p.SessionId, p.UserId, p.Role, encryptedCSRFToken, session.RefreshTokenId().UUID, p.ExpiresAt.Add(-auth.SessionTTL))
 	if err != nil {
 		return fmt.Errorf("save backoffice session: %w", err)
 	}
@@ -49,8 +52,7 @@ func (r *PostgresSessionRepository) FindActiveCSRFToken(ctx context.Context, id 
 	var encrypted *string
 	err := r.postgres.QueryRow(ctx, `
 		SELECT csrf_token FROM backoffice.sessions
-		WHERE id = $1 AND logged_out_at IS NULL
-	`, id.String()).Scan(&encrypted)
+		WHERE id = $1 AND `+activeSessionCondition, id.String(), auth.SessionTTL.Seconds()).Scan(&encrypted)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return "", nil
 	}
@@ -69,9 +71,8 @@ func (r *PostgresSessionRepository) InitializeCSRFToken(ctx context.Context, id 
 		return "", fmt.Errorf("encrypt backoffice session CSRF token: %w", err)
 	}
 	_, err = r.postgres.Exec(ctx, `
-		UPDATE backoffice.sessions SET csrf_token = $2
-		WHERE id = $1 AND logged_out_at IS NULL AND csrf_token IS NULL
-	`, id.String(), encrypted)
+		UPDATE backoffice.sessions SET csrf_token = $3
+		WHERE id = $1 AND csrf_token IS NULL AND `+activeSessionCondition, id.String(), auth.SessionTTL.Seconds(), encrypted)
 	if err != nil {
 		return "", fmt.Errorf("initialize backoffice session CSRF token: %w", err)
 	}
@@ -83,9 +84,9 @@ func (r *PostgresSessionRepository) IsActive(ctx context.Context, id ids.Session
 	err := r.postgres.QueryRow(ctx, `
 		SELECT EXISTS(
 			SELECT 1 FROM backoffice.sessions
-			WHERE id = $1 AND logged_out_at IS NULL
+			WHERE id = $1 AND `+activeSessionCondition+`
 		)
-	`, id.String()).Scan(&active)
+	`, id.String(), auth.SessionTTL.Seconds()).Scan(&active)
 	if err != nil {
 		return false, fmt.Errorf("check backoffice session: %w", err)
 	}
@@ -104,25 +105,24 @@ func (r *PostgresSessionRepository) Logout(ctx context.Context, id ids.SessionId
 	return nil
 }
 
-func (r *PostgresSessionRepository) IsCurrentRefreshToken(ctx context.Context, sessionID ids.SessionId, tokenID ids.RefreshTokenId) (bool, error) {
-	var current bool
+func (r *PostgresSessionRepository) FindCurrentRefreshTokenExpiry(ctx context.Context, sessionID ids.SessionId, tokenID ids.RefreshTokenId) (time.Time, error) {
+	var expiresAt time.Time
 	err := r.postgres.QueryRow(ctx, `
-		SELECT EXISTS (
-			SELECT 1 FROM backoffice.sessions
-			WHERE id = $1 AND refresh_token_id = $2 AND logged_out_at IS NULL
-		)
-	`, sessionID.String(), tokenID.UUID).Scan(&current)
-	if err != nil {
-		return false, fmt.Errorf("check backoffice refresh token: %w", err)
+		SELECT created_at + make_interval(secs => $2) FROM backoffice.sessions
+		WHERE id = $1 AND refresh_token_id = $3 AND `+activeSessionCondition, sessionID.String(), auth.SessionTTL.Seconds(), tokenID.UUID).Scan(&expiresAt)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return time.Time{}, nil
 	}
-	return current, nil
+	if err != nil {
+		return time.Time{}, fmt.Errorf("read backoffice refresh token expiry: %w", err)
+	}
+	return expiresAt, nil
 }
 
 func (r *PostgresSessionRepository) RotateRefreshToken(ctx context.Context, sessionID ids.SessionId, current, replacement ids.RefreshTokenId) (bool, error) {
 	tag, err := r.postgres.Exec(ctx, `
-		UPDATE backoffice.sessions SET refresh_token_id = $3
-		WHERE id = $1 AND refresh_token_id = $2 AND logged_out_at IS NULL
-	`, sessionID.String(), current.UUID, replacement.UUID)
+		UPDATE backoffice.sessions SET refresh_token_id = $4
+		WHERE id = $1 AND refresh_token_id = $3 AND `+activeSessionCondition, sessionID.String(), auth.SessionTTL.Seconds(), current.UUID, replacement.UUID)
 	if err != nil {
 		return false, fmt.Errorf("rotate backoffice refresh token: %w", err)
 	}

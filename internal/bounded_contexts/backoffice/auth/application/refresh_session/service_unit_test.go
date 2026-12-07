@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"testing"
+	"time"
 
 	"github.com/isaac-olle/gas-backoffice/internal/bounded_contexts/backoffice/auth"
 	"github.com/isaac-olle/gas-backoffice/internal/bounded_contexts/backoffice/auth/application/refresh_session"
@@ -64,7 +65,7 @@ type refreshTokens struct {
 	replacement ids.RefreshTokenId
 }
 
-func (*refreshTokens) IsCurrentRefreshToken(context.Context, ids.SessionId, ids.RefreshTokenId) (bool, error) {
+func (*refreshTokens) FindCurrentRefreshTokenExpiry(context.Context, ids.SessionId, ids.RefreshTokenId) (time.Time, error) {
 	panic("the verifier checks the current refresh token")
 }
 func (r *refreshTokens) RotateRefreshToken(_ context.Context, sessionID ids.SessionId, current, replacement ids.RefreshTokenId) (bool, error) {
@@ -90,7 +91,12 @@ func (b *refreshBus) Publish(_ context.Context, e []event.Event) { b.events += l
 func TestRefresh(t *testing.T) {
 	t.Parallel()
 	userID := ids.NewUserId()
-	valid := &auth.RefreshTokenClaims{SessionID: ids.NewSessionId(), TokenID: ids.NewRefreshTokenId(), UserID: userID.String(), Picture: "picture"}
+	valid := &auth.RefreshTokenClaims{
+		SessionID: ids.NewSessionId(), TokenID: ids.NewRefreshTokenId(), UserID: userID.String(),
+		Picture: "picture", SessionExpiresAt: time.Now().Add(20 * time.Minute),
+	}
+	expired := *valid
+	expired.SessionExpiresAt = time.Now().Add(-time.Second)
 	memberships := []vo.SubscriptionMembership{vo.NewSubscriptionMembership(ids.NewSubscriptionId(), vo.UserSubscriptionRole)}
 	tests := []struct {
 		name                                        string
@@ -107,6 +113,7 @@ func TestRefresh(t *testing.T) {
 		{name: "rotates tokens after all memberships are revoked", claims: valid},
 		{name: "rejects an invalid CSRF token", claims: valid, csrfErr: errors.New("invalid CSRF token"), wantErr: true},
 		{name: "rejects invalid refresh tokens", claims: valid, verifyErr: errors.New("invalid token"), wantErr: true},
+		{name: "rejects a session that expired after verification", claims: &expired, wantErr: true},
 		{name: "rejects missing user ids", claims: &auth.RefreshTokenClaims{SessionID: ids.NewSessionId()}, wantErr: true},
 		{name: "rejects malformed user ids", claims: &auth.RefreshTokenClaims{SessionID: ids.NewSessionId(), UserID: "invalid"}, wantErr: true},
 		{name: "rejects a missing or deleted user", claims: valid, userMissing: true, wantErr: true},
@@ -157,7 +164,10 @@ func TestRefresh(t *testing.T) {
 			}
 			got, ok := result.(refresh_session.Result)
 			require.True(t, ok)
-			require.Equal(t, refresh_session.Result{AccessToken: "access-token", RefreshToken: "refresh-token"}, got)
+			require.Equal(t, "access-token", got.AccessToken)
+			require.Equal(t, "refresh-token", got.RefreshToken)
+			require.Equal(t, valid.SessionExpiresAt, got.SessionExpiresAt)
+			require.Equal(t, valid.SessionExpiresAt, got.AccessExpiresAt)
 			require.Equal(t, userID, authorization.userID)
 			require.Same(t, access.session, refresh.session)
 			session := access.session.ToPrimitives()

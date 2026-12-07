@@ -37,8 +37,7 @@ func (h *RefreshHandler) Execute(c *gin.Context) (any, error) {
 func (h *RefreshHandler) Success(c *gin.Context, result any) error {
 	res := result.(refreshSession.Result)
 	c.SetSameSite(http.SameSiteNoneMode)
-	c.SetCookie(authenticators.AccessTokenCookieName, res.AccessToken, 3600, "/", "", true, true)
-	setRefreshCookie(c, res.RefreshToken, 30*24*60*60)
+	setSessionCookies(c, res.AccessToken, res.RefreshToken, res.AccessExpiresAt, res.SessionExpiresAt)
 	c.Status(http.StatusNoContent)
 	return nil
 }

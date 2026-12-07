@@ -20,13 +20,15 @@ func (r *idpConfigRepositoryStub) FindByReferenceName(_ context.Context, name vo
 }
 
 type idpConnectorStub struct {
-	url string
-	err error
-	got *auth.IdpConfig
+	url            string
+	err            error
+	got            *auth.IdpConfig
+	gotBindingHash auth.LoginBindingHash
 }
 
-func (c *idpConnectorStub) Connect(_ context.Context, idp *auth.IdpConfig) (string, error) {
+func (c *idpConnectorStub) Connect(_ context.Context, idp *auth.IdpConfig, bindingHash auth.LoginBindingHash) (string, error) {
 	c.got = idp
+	c.gotBindingHash = bindingHash
 	return c.url, c.err
 }
 

@@ -22,13 +22,15 @@ func NewBusTokenGenerator(queryBus query.Bus, protectedResourceId string) *BusTo
 
 func (g *BusTokenGenerator) Generate(ctx context.Context, session *auth.Session) (string, error) {
 	p := session.ToPrimitives()
-	qry := g.sessionTokenQuery(p, time.Until(p.ExpiresAt), auth.AccessTokenType)
+	qry := g.sessionTokenQuery(p, auth.AccessTokenTTL, auth.AccessTokenType).
+		WithExpirationDeadline(session.AccessExpiresAt())
 	return g.dispatch(ctx, qry, "generate jwt query")
 }
 
 func (g *BusTokenGenerator) GenerateRefreshToken(ctx context.Context, session *auth.Session) (string, error) {
 	p := session.ToPrimitives()
-	qry := g.sessionTokenQuery(p, 30*24*time.Hour, auth.RefreshTokenType).
+	qry := g.sessionTokenQuery(p, auth.SessionTTL, auth.RefreshTokenType).
+		WithExpirationDeadline(session.ExpiresAt()).
 		WithJTI(session.RefreshTokenId().String())
 	return g.dispatch(ctx, qry, "generate refresh jwt query")
 }

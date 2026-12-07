@@ -5,7 +5,6 @@ import (
 
 	"github.com/gin-gonic/gin"
 	"github.com/isaac-olle/gas-backoffice/internal/bounded_contexts/backoffice/auth/application/create_session"
-	"github.com/isaac-olle/gas-backoffice/internal/server/middlewares/authenticators"
 	"github.com/isaac-olle/gas-backoffice/internal/shared/app_errors"
 	"github.com/isaac-olle/gas-backoffice/internal/shared/buses/query"
 )
@@ -28,14 +27,15 @@ func (h *CallbackHandler) Execute(c *gin.Context) (any, error) {
 	if err := c.ShouldBindJSON(&req); err != nil {
 		return nil, app_errors.InvalidRequestBodyError(err)
 	}
-	return h.queryBus.Dispatch(c.Request.Context(), create_session.NewQuery(req.Code, req.State))
+	loginBinding, _ := c.Cookie(loginBindingCookieName)
+	return h.queryBus.Dispatch(c.Request.Context(), create_session.NewQuery(req.Code, req.State, loginBinding))
 }
 
 func (h *CallbackHandler) Success(c *gin.Context, result any) error {
 	res := result.(create_session.Result)
 	c.SetSameSite(http.SameSiteNoneMode)
-	c.SetCookie(authenticators.AccessTokenCookieName, res.AccessToken, 3600, "/", "", true, true)
-	setRefreshCookie(c, res.RefreshToken, 30*24*60*60)
+	setSessionCookies(c, res.AccessToken, res.RefreshToken, res.AccessExpiresAt, res.SessionExpiresAt)
+	setLoginBindingCookie(c, "", -1)
 	c.Header("Cache-Control", "no-store")
 	c.JSON(http.StatusOK, gin.H{"csrf_token": res.CSRFToken})
 	return nil

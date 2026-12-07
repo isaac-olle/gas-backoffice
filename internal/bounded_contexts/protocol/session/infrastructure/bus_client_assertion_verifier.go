@@ -47,6 +47,8 @@ func (v *BusClientAssertionVerifier) Verify(ctx context.Context, assertion strin
 	return claims.ClientID.String(), nil
 }
 
+// TODO: Store used client assertion IDs in Redis with an atomic insert and TTL
+// so every API instance enforces the same replay protection.
 func (v *BusClientAssertionVerifier) acceptOnce(claims client_assertion_keys.VerifiedAssertion) bool {
 	id := clientAssertionID{clientID: claims.ClientID, digest: sha256.Sum256([]byte(claims.JWTID))}
 	v.mu.Lock()

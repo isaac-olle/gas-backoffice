@@ -1,0 +1,17 @@
+.git
+
+**/.env
+**/.env.*
+**/*.env
+**/*.private.env.json
+
+**/*.pem
+**/*.key
+**/*.p12
+**/*.pfx
+
+**/.terraform
+**/*.tfstate*
+**/*.tfvars
+**/*.tfvars.json
+**/*.tfplan
