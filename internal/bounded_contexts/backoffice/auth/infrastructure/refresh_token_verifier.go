@@ -13,11 +13,10 @@ import (
 type RefreshTokenVerifier struct {
 	queryBus query.Bus
 	issuer   string
-	tokens   auth.RefreshTokenRepository
 }
 
-func NewRefreshTokenVerifier(queryBus query.Bus, issuer string, tokens auth.RefreshTokenRepository) *RefreshTokenVerifier {
-	return &RefreshTokenVerifier{queryBus: queryBus, issuer: issuer, tokens: tokens}
+func NewRefreshTokenVerifier(queryBus query.Bus, issuer string) *RefreshTokenVerifier {
+	return &RefreshTokenVerifier{queryBus: queryBus, issuer: issuer}
 }
 
 func (v *RefreshTokenVerifier) Verify(ctx context.Context, token string) (*auth.RefreshTokenClaims, error) {
@@ -38,9 +37,13 @@ func (v *RefreshTokenVerifier) Verify(ctx context.Context, token string) (*auth.
 		return nil, err
 	}
 
-	userID, ok := claims["sub"].(string)
-	if !ok || userID == "" {
+	rawUserID, ok := claims["sub"].(string)
+	if !ok || rawUserID == "" {
 		return nil, fmt.Errorf("refresh token has an invalid sub claim")
+	}
+	userID, err := ids.NewUserIdFromString(rawUserID)
+	if err != nil {
+		return nil, fmt.Errorf("refresh token has an invalid sub claim: %w", err)
 	}
 	sessionIDRaw, ok := claims["sid"].(string)
 	if !ok || sessionIDRaw == "" {
@@ -51,22 +54,12 @@ func (v *RefreshTokenVerifier) Verify(ctx context.Context, token string) (*auth.
 		return nil, fmt.Errorf("refresh token has an invalid sid claim: %w", err)
 	}
 	rawTokenID, _ := claims["jti"].(string)
-	tokenID, err := ids.NewRefreshTokenIdFromString(rawTokenID)
+	tokenID, err := ids.NewTokenIdFromString(rawTokenID)
 	if err != nil {
 		return nil, fmt.Errorf("refresh token has an invalid jti claim: %w", err)
 	}
-	expiresAt, err := v.tokens.FindCurrentRefreshTokenExpiry(ctx, sessionID, tokenID)
-	if err != nil {
-		return nil, err
-	}
-	if expiresAt.IsZero() {
-		return nil, fmt.Errorf("refresh token is no longer current")
-	}
-
 	picture, _ := claims["picture"].(string)
-	return &auth.RefreshTokenClaims{
-		SessionID: sessionID, TokenID: tokenID, UserID: userID, Picture: picture, SessionExpiresAt: expiresAt,
-	}, nil
+	return &auth.RefreshTokenClaims{SessionID: sessionID, TokenID: tokenID, UserID: userID, Picture: picture}, nil
 }
 
 var _ auth.RefreshTokenVerifier = (*RefreshTokenVerifier)(nil)

@@ -2,6 +2,7 @@ package route_providers
 
 import (
 	"github.com/gin-gonic/gin"
+	"github.com/isaac-olle/gas-backoffice/internal/bounded_contexts/backoffice/auth"
 	"github.com/isaac-olle/gas-backoffice/internal/server/middlewares"
 	"github.com/isaac-olle/gas-backoffice/internal/shared/buses/command"
 	"github.com/isaac-olle/gas-backoffice/internal/shared/buses/query"
@@ -11,6 +12,7 @@ type Backoffice struct {
 	executor        *middlewares.HandlerMiddleware
 	queryBus        query.Bus
 	commandExecutor command.CommandExecutor
+	sessionResolver auth.SessionTokenResolver
 	allowedOrigins  []string
 	cookieOrigins   []string
 }
@@ -19,12 +21,14 @@ func NewBackoffice(
 	executor *middlewares.HandlerMiddleware,
 	queryBus query.Bus,
 	commandExecutor command.CommandExecutor,
+	sessionResolver auth.SessionTokenResolver,
 	allowedOrigins, cookieOrigins []string,
 ) *Backoffice {
 	return &Backoffice{
 		executor:        executor,
 		queryBus:        queryBus,
 		commandExecutor: commandExecutor,
+		sessionResolver: sessionResolver,
 		allowedOrigins:  allowedOrigins,
 		cookieOrigins:   cookieOrigins,
 	}

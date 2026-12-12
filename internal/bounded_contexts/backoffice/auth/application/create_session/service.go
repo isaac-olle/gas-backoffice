@@ -4,12 +4,13 @@ import (
 	"context"
 	"crypto/sha256"
 	"crypto/subtle"
+	"errors"
 	"time"
 
 	"github.com/isaac-olle/gas-backoffice/internal/bounded_contexts/backoffice/auth"
-	"github.com/isaac-olle/gas-backoffice/internal/bounded_contexts/backoffice/auth/domain/user_projection"
 	"github.com/isaac-olle/gas-backoffice/internal/shared/app_errors"
 	"github.com/isaac-olle/gas-backoffice/internal/shared/buses/event"
+	"github.com/isaac-olle/gas-backoffice/internal/shared/persistance"
 )
 
 type Result struct {
@@ -20,10 +21,16 @@ type Result struct {
 	SessionExpiresAt time.Time
 }
 
+// Service executes the federated login exchange as one application workflow:
+// it creates and persists the browser session, then returns the credentials
+// issued for that session. The result is part of the OIDC callback protocol,
+// so this workflow is dispatched through the query bus even though it writes
+// session state; splitting it into a result-less command and a dependent query
+// would make the callback non-atomic from the browser's perspective.
 type Service struct {
 	tokenClient           auth.TokenEndpointClient
 	stateDecoder          auth.StateDecoder
-	userProjection        user_projection.Repository
+	userProjection        auth.UserProjectionRepository
 	tokenGenerator        auth.TokenGenerator
 	refreshTokenGenerator auth.RefreshTokenGenerator
 	csrfTokenGenerator    auth.CSRFTokenGenerator
@@ -34,7 +41,7 @@ type Service struct {
 func NewService(
 	tokenClient auth.TokenEndpointClient,
 	stateDecoder auth.StateDecoder,
-	userProjection user_projection.Repository,
+	userProjection auth.UserProjectionRepository,
 	tokenGenerator auth.TokenGenerator,
 	refreshTokenGenerator auth.RefreshTokenGenerator,
 	csrfTokenGenerator auth.CSRFTokenGenerator,
@@ -81,14 +88,10 @@ func (s *Service) Exchange(ctx context.Context, qry *Query) (any, error) {
 			WithDescription("user is not part of the system").WithCause(err, false)
 	}
 
-	session, err := auth.NewSessionWithMembershipsAndPicture(projection.UserId, projection.SystemRole, projection.AdminId, tokenResult.Picture, projection.Memberships, s.csrfTokenGenerator)
+	session, err := auth.NewSessionWithMembershipsAndPicture(projection.UserId, projection.SystemRole, tokenResult.Picture, projection.Memberships, s.csrfTokenGenerator)
 	if err != nil {
 		return nil, app_errors.AddTrace(err)
 	}
-	if err = s.sessionRepository.SaveSession(ctx, session); err != nil {
-		return nil, app_errors.InternalError(auth.ErrCannotCreateLoginSession).WithCause(err, false)
-	}
-
 	accessToken, err := s.tokenGenerator.Generate(ctx, session)
 	if err != nil {
 		return nil, app_errors.InternalError(auth.ErrCannotCreateLoginSession).WithCause(err, false)
@@ -97,11 +100,18 @@ func (s *Service) Exchange(ctx context.Context, qry *Query) (any, error) {
 	if err != nil {
 		return nil, app_errors.InternalError(auth.ErrCannotCreateLoginSession).WithCause(err, false)
 	}
+	if err = s.sessionRepository.Insert(ctx, session); err != nil {
+		if errors.Is(err, persistance.ErrAlreadyExists) {
+			return nil, app_errors.ConflictError(auth.ErrCannotCreateLoginSession).WithCause(err, false)
+		}
+		return nil, app_errors.InternalError(auth.ErrCannotCreateLoginSession).WithCause(err, false)
+	}
 
 	s.eventBus.Publish(ctx, session.PullDomainEvents())
 
+	deadlines := session.Deadlines()
 	return Result{
 		AccessToken: accessToken, RefreshToken: refreshToken, CSRFToken: session.ToPrimitives().CSRFToken,
-		AccessExpiresAt: session.AccessExpiresAt(), SessionExpiresAt: session.ExpiresAt(),
+		AccessExpiresAt: deadlines.AccessToken, SessionExpiresAt: deadlines.Session,
 	}, nil
 }

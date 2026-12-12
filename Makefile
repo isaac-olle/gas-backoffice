@@ -40,7 +40,7 @@ integration-test-up:
 
 integration-test: integration-test-up
 	MIGRATIONS_DSN='postgresql://gas_admin:integration-admin@127.0.0.1:55432/gas_backoffice?sslmode=disable' RUN_MIGRATIONS=true go run ./scripts/migrate
-	TEST_POSTGRES_DSN='postgresql://gas-backoffice-user:integration-app@127.0.0.1:55432/gas_backoffice?sslmode=disable' go test -tags=integration -run '^TestIntegration' -count=1 -timeout=5m ./... ./internal/bounded_contexts/security/_shared/client_projection/infrastructure ./internal/bounded_contexts/protocol/_shared/infrastructure
+	TEST_VALKEY_URL='redis://127.0.0.1:56379' TEST_POSTGRES_DSN='postgresql://gas-backoffice-user:integration-app@127.0.0.1:55432/gas_backoffice?sslmode=disable' go test -tags=integration -run '^TestIntegration' -count=1 -timeout=5m ./... ./internal/bounded_contexts/security/_shared/client_projection/infrastructure ./internal/bounded_contexts/protocol/_shared/infrastructure
 
 integration-test-down:
 	docker compose -f test/integrationtest/docker-compose.yml down --volumes --remove-orphans

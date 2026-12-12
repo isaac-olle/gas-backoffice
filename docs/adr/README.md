@@ -11,3 +11,5 @@
 - [ADR-009 — Validate and consume client assertions before issuing tokens](0009-validate-and-consume-client-assertions.md) · Accepted
 - [ADR-010 — Bind federated login to the browser](0010-bind-federated-login-to-the-browser.md) · Accepted
 - [ADR-011 — Limit backoffice sessions to eight hours](0011-limit-backoffice-session-lifetime.md) · Accepted
+- [ADR-012 — Store backoffice sessions and active tokens in Valkey](0012-store-backoffice-sessions-in-valkey.md) · Superseded by ADR-013
+- [ADR-013 — Store backoffice sessions in PostgreSQL](0013-store-backoffice-sessions-in-postgresql.md) · Accepted

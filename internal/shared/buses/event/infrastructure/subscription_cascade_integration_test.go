@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/isaac-olle/gas-backoffice/cmd/api/bootstrap/modules"
+	authInfra "github.com/isaac-olle/gas-backoffice/internal/bounded_contexts/backoffice/auth/infrastructure"
 	"github.com/isaac-olle/gas-backoffice/internal/bounded_contexts/backoffice/clients"
 	clientinfra "github.com/isaac-olle/gas-backoffice/internal/bounded_contexts/backoffice/clients/infrastructure"
 	deleteSubscription "github.com/isaac-olle/gas-backoffice/internal/bounded_contexts/backoffice/subscriptions/application/soft_delete"
@@ -90,7 +91,8 @@ func TestIntegrationSubscriptionDeletionCascadesThroughOutbox(t *testing.T) {
 	subs.AddInMemorySubscription(audit.NewSubscriber(infrastructure.NewPostgresAuditRepository(pool)))
 	commands := commandinfra.NewTransactionalCommandBus(commandinfra.NewCommandBus(), pg.NewPostgresUnitOfWork(pool))
 	queries := queryinfra.NewQueryBus()
-	modules.RegisterBackoffice(pool, commands, queries, eventBus, subs, encrypter, "", "", "", "", "", "", "")
+	sessionStore := authInfra.NewPostgresSessionRepository(pool, encrypter)
+	modules.RegisterBackoffice(pool, commands, queries, eventBus, subs, encrypter, sessionStore, "", "", "", "", "", "", "")
 	modules.RegisterSecurity(pool, commands, queries, eventBus, subs, encrypter, "https://gas.example/oidc/token")
 	registry := event.NewBuilderRegistry()
 	modules.RegisterEventBuilders(registry)

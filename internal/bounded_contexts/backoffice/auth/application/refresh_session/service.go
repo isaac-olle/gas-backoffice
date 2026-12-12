@@ -2,12 +2,14 @@ package refresh_session
 
 import (
 	"context"
+	"errors"
 	"time"
 
 	"github.com/isaac-olle/gas-backoffice/internal/bounded_contexts/backoffice/auth"
+	authDomainServices "github.com/isaac-olle/gas-backoffice/internal/bounded_contexts/backoffice/auth/domain_services"
 	"github.com/isaac-olle/gas-backoffice/internal/shared/app_errors"
 	"github.com/isaac-olle/gas-backoffice/internal/shared/buses/event"
-	"github.com/isaac-olle/gas-backoffice/internal/shared/domain/vo/ids"
+	"github.com/isaac-olle/gas-backoffice/internal/shared/persistance"
 )
 
 type Result struct {
@@ -18,59 +20,47 @@ type Result struct {
 }
 
 type Service struct {
-	refreshTokenVerifier  auth.RefreshTokenVerifier
+	resolver              auth.SessionTokenResolver
 	accessTokenGenerator  auth.TokenGenerator
 	refreshTokenGenerator auth.RefreshTokenGenerator
-	csrfVerifier          auth.CSRFTokenVerifier
-	refreshTokens         auth.RefreshTokenRepository
-	authorization         auth.RefreshAuthorizationRepository
+	sessions              auth.SessionRepository
+	userProjectionFinder  *authDomainServices.UserProjectionFinder
 	eventBus              event.Bus
 }
 
-func NewService(refreshTokenVerifier auth.RefreshTokenVerifier,
+func NewService(resolver auth.SessionTokenResolver,
 	accessTokenGenerator auth.TokenGenerator,
 	refreshTokenGenerator auth.RefreshTokenGenerator,
-	csrfVerifier auth.CSRFTokenVerifier,
-	refreshTokens auth.RefreshTokenRepository,
-	authorization auth.RefreshAuthorizationRepository,
+	sessions auth.SessionRepository,
+	userProjectionFinder *authDomainServices.UserProjectionFinder,
 	eventBus event.Bus) *Service {
-	return &Service{refreshTokenVerifier: refreshTokenVerifier,
+	return &Service{resolver: resolver,
 		accessTokenGenerator:  accessTokenGenerator,
 		refreshTokenGenerator: refreshTokenGenerator,
-		csrfVerifier:          csrfVerifier,
-		refreshTokens:         refreshTokens,
-		authorization:         authorization,
+		sessions:              sessions,
+		userProjectionFinder:  userProjectionFinder,
 		eventBus:              eventBus}
 }
 
 func (s *Service) Refresh(ctx context.Context, qry *Query) (any, error) {
-	claims, err := s.refreshTokenVerifier.Verify(ctx, qry.refreshToken)
+	session, err := s.resolver.ResolveRefreshToken(ctx, qry.refreshToken, qry.csrfToken, true)
 	if err != nil {
-		return nil, app_errors.UnauthorizedError(auth.ErrInvalidRefreshToken).WithCause(err, false)
+		return nil, err
 	}
 
-	userID, err := ids.NewUserIdFromString(claims.UserID)
+	authorization, err := s.userProjectionFinder.Find(ctx, session)
 	if err != nil {
-		return nil, app_errors.UnauthorizedError(auth.ErrInvalidRefreshToken).WithCause(err, false)
-	}
-	if s.csrfVerifier != nil {
-		if err := s.csrfVerifier.Verify(ctx, claims.SessionID, qry.csrfToken); err != nil {
-			return nil, err
+		var appErr *app_errors.AppError
+		if errors.As(err, &appErr) && appErr.Type == app_errors.NotFoundErrorType {
+			return nil, app_errors.UnauthorizedError(auth.ErrInvalidRefreshToken)
 		}
+		return nil, err
 	}
 
-	role, memberships, err := s.authorization.FindCurrentAuthorization(ctx, userID)
-	if err != nil {
-		return nil, app_errors.InternalError(auth.ErrCannotCreateLoginSession).WithCause(err, false)
-	}
-	if role == "" {
-		return nil, app_errors.UnauthorizedError(auth.ErrInvalidRefreshToken)
+	if err := session.RotateRefreshToken(authorization.Role, authorization.Memberships); err != nil {
+		return nil, err
 	}
 
-	session, err := auth.RefreshSession(claims.SessionID, claims.UserID, role.String(), claims.UserID, claims.Picture, memberships, claims.SessionExpiresAt)
-	if err != nil {
-		return nil, app_errors.UnauthorizedError(auth.ErrInvalidRefreshToken).WithCause(err, false)
-	}
 	accessToken, err := s.accessTokenGenerator.Generate(ctx, session)
 	if err != nil {
 		return nil, app_errors.InternalError(auth.ErrCannotCreateLoginSession).WithCause(err, false)
@@ -79,16 +69,19 @@ func (s *Service) Refresh(ctx context.Context, qry *Query) (any, error) {
 	if err != nil {
 		return nil, app_errors.InternalError(auth.ErrCannotCreateLoginSession).WithCause(err, false)
 	}
-	rotated, err := s.refreshTokens.RotateRefreshToken(ctx, claims.SessionID, claims.TokenID, session.RefreshTokenId())
-	if err != nil {
+
+	if err := s.sessions.Save(ctx, session); err != nil {
+		if errors.Is(err, persistance.ErrConcurrentModification) {
+			return nil, app_errors.UnauthorizedError(auth.ErrInvalidRefreshToken)
+		}
 		return nil, app_errors.InternalError(auth.ErrCannotCreateLoginSession).WithCause(err, false)
 	}
-	if !rotated {
-		return nil, app_errors.UnauthorizedError(auth.ErrInvalidRefreshToken)
-	}
+
 	s.eventBus.Publish(ctx, session.PullDomainEvents())
+
+	deadlines := session.Deadlines()
 	return Result{
 		AccessToken: accessToken, RefreshToken: refreshToken,
-		AccessExpiresAt: session.AccessExpiresAt(), SessionExpiresAt: session.ExpiresAt(),
+		AccessExpiresAt: deadlines.AccessToken, SessionExpiresAt: deadlines.Session,
 	}, nil
 }

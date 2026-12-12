@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"testing"
+	"time"
 
 	"github.com/gin-gonic/gin"
 	"github.com/stretchr/testify/assert"
@@ -13,6 +14,7 @@ import (
 
 	"github.com/isaac-olle/gas-backoffice/internal/bounded_contexts/backoffice/auth"
 	"github.com/isaac-olle/gas-backoffice/internal/bounded_contexts/backoffice/auth/application/authenticate"
+	authDomainServices "github.com/isaac-olle/gas-backoffice/internal/bounded_contexts/backoffice/auth/domain_services"
 	authInfra "github.com/isaac-olle/gas-backoffice/internal/bounded_contexts/backoffice/auth/infrastructure"
 	verifyJwt "github.com/isaac-olle/gas-backoffice/internal/bounded_contexts/security/key_pairs/application/verify_jwt"
 	"github.com/isaac-olle/gas-backoffice/internal/server/middlewares"
@@ -45,19 +47,44 @@ func (b *recordingVerifier) Handle(_ context.Context, q query.Query) (any, error
 	return b.result, b.err
 }
 
-func authenticationBus(verifier *recordingVerifier, issuer string, sessions *accessSessions, csrf auth.CSRFTokenVerifier) query.Bus {
+func authenticationBus(verifier *recordingVerifier, issuer string, sessions *accessSessions) query.Bus {
 	bus := queryInfra.NewQueryBus()
 	bus.Register(verifyJwt.QueryType, verifier)
-	service := authenticate.NewService(authInfra.NewAccessTokenVerifier(bus, issuer), sessions, csrf)
+	resolver := authDomainServices.NewSessionTokenResolver(authInfra.NewAccessTokenVerifier(bus, issuer), nil, sessions)
+	finder := authDomainServices.NewUserProjectionFinder(&accessUserProjections{})
+	service := authenticate.NewService(resolver, finder)
 	bus.Register(authenticate.QueryType, authenticate.NewQueryHandler(service))
 	return bus
+}
+
+type accessUserProjections struct{}
+
+func (*accessUserProjections) FindByEmail(context.Context, string) (*auth.UserProjection, error) {
+	return nil, nil
+}
+
+func (*accessUserProjections) FindUser(_ context.Context, session *auth.Session) (*auth.CurrentAuthorization, error) {
+	p := session.ToPrimitives()
+	userID, err := ids.NewUserIdFromString(p.UserId)
+	if err != nil {
+		return nil, err
+	}
+	adminID, err := ids.NewUserIdFromString(p.AdminId)
+	if err != nil {
+		return nil, err
+	}
+	role, err := vo.NewRole(p.Role)
+	if err != nil {
+		return nil, err
+	}
+	return &auth.CurrentAuthorization{UserId: userID, AdminId: adminID, Role: role, Memberships: p.Memberships}, nil
 }
 
 func TestAuthenticationRequiresBackofficeAccessToken(t *testing.T) {
 	const issuer = "backoffice"
 	const token = "access-token"
 	verifier := &recordingVerifier{result: validClaims()}
-	bus := authenticationBus(verifier, issuer, &accessSessions{active: true}, nil)
+	bus := authenticationBus(verifier, issuer, &accessSessions{active: true})
 	router := gin.New()
 	router.GET("/", middlewares.Authentication(bus, nil), func(c *gin.Context) {
 		c.Status(http.StatusNoContent)
@@ -74,7 +101,7 @@ func TestAuthenticationRequiresBackofficeAccessToken(t *testing.T) {
 		WithExpectedClaim("aud", issuer).
 		WithExpectedClaim(auth.TokenTypeClaim, auth.AccessTokenType).
 		WithVerifyExpiration().
-		WithClaimsToReturn(map[string]any{"sub": nil, "sid": nil, "system_role": nil, "memberships": nil, "picture": nil}),
+		WithClaimsToReturn(map[string]any{"sub": nil, "sid": nil, "jti": nil, "system_role": nil, "memberships": nil, "picture": nil, "scope": nil}),
 		verifier.verify)
 }
 
@@ -83,21 +110,22 @@ type accessSessions struct {
 	active bool
 }
 
-func (s *accessSessions) IsActive(context.Context, ids.SessionId) (bool, error) { return s.active, nil }
+func (s *accessSessions) SearchById(_ context.Context, id ids.SessionId) (*auth.Session, error) {
+	if !s.active {
+		return nil, nil
+	}
+	refreshID := ids.NewTokenId()
+	expiresAt := time.Now().Add(time.Hour)
+	return auth.SessionFromPrimitives(auth.SessionPrimitives{
+		SessionId: id.String(), UserId: userSub, AdminId: userSub, Role: vo.SystemAdministratorClaim,
+		ExpiresAt: expiresAt, Version: 1, CSRFToken: "csrf-token",
+		AccessToken:  auth.AccessTokenPrimitives{JTI: userSub, ExpiresAt: expiresAt},
+		RefreshToken: auth.RefreshTokenPrimitives{JTI: refreshID.String(), ExpiresAt: expiresAt},
+	})
+}
 
 func validClaims() map[string]any {
-	return map[string]any{"sub": userSub, "sid": userSub, "system_role": vo.SystemAdministratorClaim, "scope": "users:read"}
-}
-
-type csrfVerifier struct {
-	sessionID string
-	token     string
-	err       error
-}
-
-func (v *csrfVerifier) Verify(_ context.Context, id ids.SessionId, token string) error {
-	v.sessionID, v.token = id.String(), token
-	return v.err
+	return map[string]any{"sub": userSub, "sid": userSub, "jti": userSub, "system_role": vo.SystemAdministratorClaim, "memberships": []any{}, "scope": "users:read"}
 }
 
 func TestAuthentication(t *testing.T) {
@@ -115,15 +143,13 @@ func TestAuthentication(t *testing.T) {
 		wantVerify bool
 		method     string
 		csrf       string
-		csrfErr    error
-		wantCSRF   bool
 		revoked    bool
 	}{
 		{name: "cookie_origin_uses_cookie", origin: frontendOrigin, cookie: "cookie-token", busResult: validClaims(), wantNext: true, wantVerify: true},
 		{name: "explicit_bearer_skips_csrf_even_from_frontend", method: http.MethodPost, origin: frontendOrigin, bearer: "bearer-token", busResult: validClaims(), wantNext: true, wantVerify: true},
 		{name: "empty_authorization_does_not_fall_back_to_cookie", origin: frontendOrigin, authHeader: new(string), cookie: "cookie-token", busResult: validClaims()},
-		{name: "cookie_write_checks_csrf", method: http.MethodPost, origin: frontendOrigin, cookie: "cookie-token", csrf: "csrf-token", busResult: validClaims(), wantNext: true, wantVerify: true, wantCSRF: true},
-		{name: "csrf_failure_aborts_cookie_write", method: http.MethodPost, origin: frontendOrigin, cookie: "cookie-token", busResult: validClaims(), csrfErr: errors.New("missing CSRF token"), wantVerify: true, wantCSRF: true},
+		{name: "cookie_write_checks_csrf", method: http.MethodPost, origin: frontendOrigin, cookie: "cookie-token", csrf: "csrf-token", busResult: validClaims(), wantNext: true, wantVerify: true},
+		{name: "csrf_failure_aborts_cookie_write", method: http.MethodPost, origin: frontendOrigin, cookie: "cookie-token", busResult: validClaims(), csrf: "wrong-csrf-token", wantVerify: true},
 		{name: "cookie_origin_without_cookie_aborts", origin: frontendOrigin, wantNext: false},
 		{name: "other_origin_uses_bearer", origin: "https://evil.example.com", bearer: "bearer-token", busResult: validClaims(), wantNext: true, wantVerify: true},
 		{name: "other_origin_ignores_cookie", origin: "https://evil.example.com", cookie: "cookie-token", wantNext: false},
@@ -131,6 +157,12 @@ func TestAuthentication(t *testing.T) {
 		{name: "no_origin_without_bearer_aborts", wantNext: false},
 		{name: "verification_error_aborts", bearer: "bearer-token", busErr: errors.New("invalid token"), wantNext: false, wantVerify: true},
 		{name: "revoked_session_aborts", bearer: "bearer-token", busResult: validClaims(), revoked: true, wantVerify: true},
+		{name: "unregistered_token_jti_aborts", bearer: "bearer-token", busResult: map[string]any{
+			"sub": userSub, "sid": userSub, "jti": ids.NewTokenId().String(), "system_role": vo.SystemAdministratorClaim, "memberships": []any{},
+		}, wantVerify: true},
+		{name: "missing_token_jti_aborts", bearer: "bearer-token", busResult: map[string]any{
+			"sub": userSub, "sid": userSub, "system_role": vo.SystemAdministratorClaim,
+		}, wantVerify: true},
 		{name: "invalid_system_role_aborts", bearer: "bearer-token", busResult: map[string]any{"sub": userSub, "sid": userSub, "system_role": "nope"}, wantVerify: true},
 		{name: "missing_system_role_aborts", bearer: "bearer-token", busResult: map[string]any{"sub": userSub, "sid": userSub}, wantVerify: true},
 	}
@@ -139,8 +171,7 @@ func TestAuthentication(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
 			verifier := &recordingVerifier{result: tt.busResult, err: tt.busErr}
-			csrf := &csrfVerifier{err: tt.csrfErr}
-			bus := authenticationBus(verifier, "issuer", &accessSessions{active: !tt.revoked}, csrf)
+			bus := authenticationBus(verifier, "issuer", &accessSessions{active: !tt.revoked})
 			method := tt.method
 			if method == "" {
 				method = http.MethodGet
@@ -173,12 +204,6 @@ func TestAuthentication(t *testing.T) {
 
 			assert.Equal(t, tt.wantNext, nextCalled)
 			assert.Equal(t, tt.wantVerify, verifier.called)
-			if tt.wantCSRF {
-				assert.Equal(t, userSub, csrf.sessionID)
-				assert.Equal(t, tt.csrf, csrf.token)
-			} else {
-				assert.Empty(t, csrf.sessionID)
-			}
 			if tt.wantNext {
 				require.NotNil(t, gotAuthor)
 				assert.Equal(t, userSub, gotAuthor.Id.String())

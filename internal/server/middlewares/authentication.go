@@ -10,6 +10,7 @@ import (
 	"github.com/isaac-olle/gas-backoffice/internal/shared/app_errors"
 	"github.com/isaac-olle/gas-backoffice/internal/shared/buses/query"
 	"github.com/isaac-olle/gas-backoffice/internal/shared/domain/vo"
+	"github.com/isaac-olle/gas-backoffice/internal/shared/domain/vo/ids"
 )
 
 // Authentication uses an explicit Bearer token when provided. Requests from
@@ -40,19 +41,21 @@ func Authentication(queries query.Bus, cookieOrigins []string) gin.HandlerFunc {
 		method := c.Request.Method
 		requireCSRF := transport == cookie && method != http.MethodGet && method != http.MethodHead && method != http.MethodOptions
 		qry := authenticate.NewQuery(token, c.GetHeader("X-CSRF-Token"), requireCSRF)
-		result, err := query.DispatchTyped[authenticate.Result](c.Request.Context(), queries, qry)
+		authContext, err := query.DispatchTyped[vo.AuthContext](c.Request.Context(), queries, qry)
 		if err != nil {
 			_ = c.Error(err)
 			c.Abort()
 			return
 		}
 
-		ctx := vo.WithAuthor(c.Request.Context(), result.Author)
-		if result.Picture != "" {
-			ctx = vo.WithPicture(ctx, result.Picture)
+		ctx := vo.WithAuthContext(c.Request.Context(), authContext)
+		ctx = vo.WithAuthor(ctx, authContext.UserAuthor())
+		ctx = ids.WithSessionId(ctx, authContext.SessionId())
+		if authContext.Picture() != "" {
+			ctx = vo.WithPicture(ctx, authContext.Picture())
 		}
-		if len(result.Scopes) > 0 {
-			ctx = vo.WithScopes(ctx, result.Scopes)
+		if len(authContext.Scopes()) > 0 {
+			ctx = vo.WithScopes(ctx, authContext.Scopes())
 		}
 		c.Request = c.Request.WithContext(ctx)
 		c.Next()

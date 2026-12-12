@@ -3,6 +3,7 @@ package infrastructure
 import (
 	"context"
 	"fmt"
+	"strings"
 	"time"
 
 	"github.com/isaac-olle/gas-backoffice/internal/bounded_contexts/backoffice/auth"
@@ -23,15 +24,16 @@ func NewBusTokenGenerator(queryBus query.Bus, protectedResourceId string) *BusTo
 func (g *BusTokenGenerator) Generate(ctx context.Context, session *auth.Session) (string, error) {
 	p := session.ToPrimitives()
 	qry := g.sessionTokenQuery(p, auth.AccessTokenTTL, auth.AccessTokenType).
-		WithExpirationDeadline(session.AccessExpiresAt())
+		WithExpirationDeadline(p.AccessToken.ExpiresAt).
+		WithJTI(p.AccessToken.JTI)
 	return g.dispatch(ctx, qry, "generate jwt query")
 }
 
 func (g *BusTokenGenerator) GenerateRefreshToken(ctx context.Context, session *auth.Session) (string, error) {
 	p := session.ToPrimitives()
 	qry := g.sessionTokenQuery(p, auth.SessionTTL, auth.RefreshTokenType).
-		WithExpirationDeadline(session.ExpiresAt()).
-		WithJTI(session.RefreshTokenId().String())
+		WithExpirationDeadline(p.RefreshToken.ExpiresAt).
+		WithJTI(p.RefreshToken.JTI)
 	return g.dispatch(ctx, qry, "generate refresh jwt query")
 }
 
@@ -42,6 +44,9 @@ func (g *BusTokenGenerator) sessionTokenQuery(p *auth.SessionPrimitives, expires
 		WithExtraClaim("sid", p.SessionId).
 		WithExtraClaim("system_role", p.Role).
 		WithExtraClaim("picture", p.Picture)
+	if tokenType == auth.AccessTokenType {
+		qry.WithExtraClaim("scope", strings.Join(p.Scopes, " "))
+	}
 
 	memberships := p.Memberships
 	if memberships == nil {

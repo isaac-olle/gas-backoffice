@@ -2,9 +2,7 @@ package infrastructure_test
 
 import (
 	"context"
-	"errors"
 	"testing"
-	"time"
 
 	"github.com/isaac-olle/gas-backoffice/internal/bounded_contexts/backoffice/auth/infrastructure"
 	"github.com/isaac-olle/gas-backoffice/internal/shared/buses/query"
@@ -21,51 +19,34 @@ func (b refreshClaimsBus) Dispatch(context.Context, query.Query) (any, error) {
 	return b.claims, nil
 }
 
-type currentRefreshToken struct {
-	sessionID ids.SessionId
-	tokenID   ids.RefreshTokenId
-	expiresAt time.Time
-	err       error
-}
-
-func (r currentRefreshToken) FindCurrentRefreshTokenExpiry(_ context.Context, sessionID ids.SessionId, tokenID ids.RefreshTokenId) (time.Time, error) {
-	if r.sessionID != sessionID || r.tokenID != tokenID {
-		return time.Time{}, r.err
-	}
-	return r.expiresAt, r.err
-}
-
-func (currentRefreshToken) RotateRefreshToken(context.Context, ids.SessionId, ids.RefreshTokenId, ids.RefreshTokenId) (bool, error) {
-	panic("verification does not rotate refresh tokens")
-}
-
-func TestRefreshTokenVerifierChecksCurrentTokenID(t *testing.T) {
+func TestRefreshTokenVerifierParsesTokenID(t *testing.T) {
 	t.Parallel()
 
 	sessionID := ids.NewSessionId()
-	tokenID := ids.NewRefreshTokenId()
-	userID := ids.NewUserId().String()
-	expiresAt := time.Now().Add(time.Hour)
+	tokenID := ids.NewTokenId()
+	userID := ids.NewUserId()
 	for _, tt := range []struct {
 		name        string
 		jti         any
+		sub         any
 		expectedErr string
-		repoErr     error
 	}{
-		{name: "current token", jti: tokenID.String()},
-		{name: "stale token", jti: ids.NewRefreshTokenId().String(), expectedErr: "no longer current"},
+		{name: "token with a valid ID", jti: tokenID.String()},
 		{name: "malformed ID", jti: "malformed", expectedErr: "invalid jti claim"},
 		{name: "legacy token", expectedErr: "invalid jti claim"},
-		{name: "persistence error", jti: tokenID.String(), expectedErr: "database unavailable", repoErr: errors.New("database unavailable")},
+		{name: "malformed subject", jti: tokenID.String(), sub: "malformed", expectedErr: "invalid sub claim"},
+		{name: "missing subject", jti: tokenID.String(), sub: "", expectedErr: "invalid sub claim"},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
-			claims := map[string]any{"sid": sessionID.String(), "sub": userID, "picture": ""}
+			claims := map[string]any{"sid": sessionID.String(), "sub": userID.String(), "picture": ""}
+			if tt.sub != nil {
+				claims["sub"] = tt.sub
+			}
 			if tt.jti != nil {
 				claims["jti"] = tt.jti
 			}
-			verifier := infrastructure.NewRefreshTokenVerifier(refreshClaimsBus{claims: claims}, "gas",
-				currentRefreshToken{sessionID: sessionID, tokenID: tokenID, expiresAt: expiresAt, err: tt.repoErr})
+			verifier := infrastructure.NewRefreshTokenVerifier(refreshClaimsBus{claims: claims}, "gas")
 			result, err := verifier.Verify(context.Background(), "refresh-token")
 			if tt.expectedErr != "" {
 				require.ErrorContains(t, err, tt.expectedErr)
@@ -76,7 +57,6 @@ func TestRefreshTokenVerifierChecksCurrentTokenID(t *testing.T) {
 			require.Equal(t, sessionID, result.SessionID)
 			require.Equal(t, tokenID, result.TokenID)
 			require.Equal(t, userID, result.UserID)
-			require.Equal(t, expiresAt, result.SessionExpiresAt)
 		})
 	}
 }

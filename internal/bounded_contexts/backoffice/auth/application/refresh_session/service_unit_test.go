@@ -8,9 +8,12 @@ import (
 
 	"github.com/isaac-olle/gas-backoffice/internal/bounded_contexts/backoffice/auth"
 	"github.com/isaac-olle/gas-backoffice/internal/bounded_contexts/backoffice/auth/application/refresh_session"
+	authDomainServices "github.com/isaac-olle/gas-backoffice/internal/bounded_contexts/backoffice/auth/domain_services"
+	"github.com/isaac-olle/gas-backoffice/internal/shared/app_errors"
 	"github.com/isaac-olle/gas-backoffice/internal/shared/buses/event"
 	"github.com/isaac-olle/gas-backoffice/internal/shared/domain/vo"
 	"github.com/isaac-olle/gas-backoffice/internal/shared/domain/vo/ids"
+	"github.com/isaac-olle/gas-backoffice/internal/shared/persistance"
 	"github.com/stretchr/testify/require"
 )
 
@@ -18,6 +21,35 @@ type refreshVerifierStub struct {
 	claims *auth.RefreshTokenClaims
 	err    error
 	token  string
+}
+
+type refreshResolverStub struct {
+	verifier *refreshVerifierStub
+	sessions *refreshSessions
+}
+
+func (r *refreshResolverStub) ResolveAccessToken(context.Context, string, string, bool) (*auth.Session, error) {
+	return nil, errors.New("not used")
+}
+
+func (r *refreshResolverStub) ResolveRefreshToken(ctx context.Context, token, csrf string, requireCSRF bool) (*auth.Session, error) {
+	claims, err := r.verifier.Verify(ctx, token)
+	if err != nil {
+		return nil, err
+	}
+	session, err := r.sessions.SearchById(ctx, claims.SessionID)
+	if err != nil || session == nil {
+		return session, err
+	}
+	if err := session.EnsureCurrentRefreshToken(claims.TokenID); err != nil {
+		return nil, err
+	}
+	if requireCSRF {
+		if err := session.VerifyCSRFToken(csrf); err != nil {
+			return nil, err
+		}
+	}
+	return session, nil
 }
 
 func (v *refreshVerifierStub) Verify(_ context.Context, token string) (*auth.RefreshTokenClaims, error) {
@@ -32,9 +64,20 @@ type refreshAuthorization struct {
 	userID      ids.UserId
 }
 
-func (r *refreshAuthorization) FindCurrentAuthorization(_ context.Context, userID ids.UserId) (vo.Role, []vo.SubscriptionMembership, error) {
-	r.userID = userID
-	return r.role, r.memberships, r.err
+func (r *refreshAuthorization) FindByEmail(context.Context, string) (*auth.UserProjection, error) {
+	return nil, nil
+}
+
+func (r *refreshAuthorization) FindUser(_ context.Context, session *auth.Session) (*auth.CurrentAuthorization, error) {
+	id, _ := ids.NewUserIdFromString(session.ToPrimitives().UserId)
+	r.userID = id
+	if r.err != nil {
+		return nil, r.err
+	}
+	if r.role == "" {
+		return nil, app_errors.NotFoundError(auth.ErrUserNotFound)
+	}
+	return &auth.CurrentAuthorization{UserId: id, Role: r.role, Memberships: r.memberships}, nil
 }
 
 type refreshAccessGenerator struct {
@@ -57,122 +100,119 @@ func (g *refreshTokenGenerator) GenerateRefreshToken(_ context.Context, session 
 	return "refresh-token", g.err
 }
 
-type refreshTokens struct {
-	rotated     bool
-	err         error
-	sessionID   ids.SessionId
-	current     ids.RefreshTokenId
-	replacement ids.RefreshTokenId
+type refreshSessions struct {
+	auth.SessionRepository
+	id      ids.SessionId
+	session *auth.Session
+	saved   *auth.Session
+	loadErr error
+	saveErr error
 }
 
-func (*refreshTokens) FindCurrentRefreshTokenExpiry(context.Context, ids.SessionId, ids.RefreshTokenId) (time.Time, error) {
-	panic("the verifier checks the current refresh token")
+func (r *refreshSessions) SearchById(_ context.Context, id ids.SessionId) (*auth.Session, error) {
+	r.id = id
+	return r.session, r.loadErr
 }
-func (r *refreshTokens) RotateRefreshToken(_ context.Context, sessionID ids.SessionId, current, replacement ids.RefreshTokenId) (bool, error) {
-	r.sessionID, r.current, r.replacement = sessionID, current, replacement
-	return r.rotated, r.err
+
+func (r *refreshSessions) Save(_ context.Context, session *auth.Session) error {
+	r.saved = session
+	return r.saveErr
 }
 
 type refreshBus struct{ events int }
-
-type refreshCSRFVerifier struct {
-	sessionID ids.SessionId
-	token     string
-	err       error
-}
-
-func (v *refreshCSRFVerifier) Verify(_ context.Context, id ids.SessionId, token string) error {
-	v.sessionID, v.token = id, token
-	return v.err
-}
 
 func (b *refreshBus) Publish(_ context.Context, e []event.Event) { b.events += len(e) }
 
 func TestRefresh(t *testing.T) {
 	t.Parallel()
 	userID := ids.NewUserId()
-	valid := &auth.RefreshTokenClaims{
-		SessionID: ids.NewSessionId(), TokenID: ids.NewRefreshTokenId(), UserID: userID.String(),
-		Picture: "picture", SessionExpiresAt: time.Now().Add(20 * time.Minute),
-	}
-	expired := *valid
-	expired.SessionExpiresAt = time.Now().Add(-time.Second)
+	valid := auth.RefreshTokenClaims{SessionID: ids.NewSessionId(), TokenID: ids.NewTokenId(), UserID: userID, Picture: "picture"}
 	memberships := []vo.SubscriptionMembership{vo.NewSubscriptionMembership(ids.NewSubscriptionId(), vo.UserSubscriptionRole)}
 	tests := []struct {
-		name                                        string
-		claims                                      *auth.RefreshTokenClaims
-		verifyErr, accessErr, refreshErr, rotateErr error
-		rotationLost                                bool
-		wantErr                                     bool
-		csrfErr                                     error
-		authorizationErr                            error
-		userMissing                                 bool
-		memberships                                 []vo.SubscriptionMembership
+		name                                                                 string
+		verifyErr, accessErr, refreshErr, saveErr, loadErr, authorizationErr error
+		invalidCSRF, expired, missingSession, stale, userMissing, wantErr    bool
+		memberships                                                          []vo.SubscriptionMembership
 	}{
-		{name: "rotates tokens with current permissions", claims: valid, memberships: memberships},
-		{name: "rotates tokens after all memberships are revoked", claims: valid},
-		{name: "rejects an invalid CSRF token", claims: valid, csrfErr: errors.New("invalid CSRF token"), wantErr: true},
-		{name: "rejects invalid refresh tokens", claims: valid, verifyErr: errors.New("invalid token"), wantErr: true},
-		{name: "rejects a session that expired after verification", claims: &expired, wantErr: true},
-		{name: "rejects missing user ids", claims: &auth.RefreshTokenClaims{SessionID: ids.NewSessionId()}, wantErr: true},
-		{name: "rejects malformed user ids", claims: &auth.RefreshTokenClaims{SessionID: ids.NewSessionId(), UserID: "invalid"}, wantErr: true},
-		{name: "rejects a missing or deleted user", claims: valid, userMissing: true, wantErr: true},
-		{name: "rejects authorization lookup errors", claims: valid, authorizationErr: errors.New("lookup failed"), wantErr: true},
-		{name: "wraps access token generation errors", claims: valid, accessErr: errors.New("sign failed"), wantErr: true},
-		{name: "wraps refresh token generation errors", claims: valid, refreshErr: errors.New("sign failed"), wantErr: true},
-		{name: "rejects a concurrent refresh that already rotated", claims: valid, rotationLost: true, wantErr: true},
-		{name: "wraps token rotation persistence errors", claims: valid, rotateErr: errors.New("update failed"), wantErr: true},
+		{name: "rotates tokens with current permissions", memberships: memberships},
+		{name: "rotates tokens after all memberships are revoked"},
+		{name: "rejects an invalid CSRF token", invalidCSRF: true, wantErr: true},
+		{name: "rejects invalid refresh tokens", verifyErr: errors.New("invalid token"), wantErr: true},
+		{name: "rejects an expired session", expired: true, wantErr: true},
+		{name: "rejects a stale refresh token", stale: true, wantErr: true},
+		{name: "rejects a revoked session", missingSession: true, wantErr: true},
+		{name: "wraps session lookup errors", loadErr: errors.New("lookup failed"), wantErr: true},
+		{name: "rejects a missing or deleted user", userMissing: true, wantErr: true},
+		{name: "rejects authorization lookup errors", authorizationErr: errors.New("lookup failed"), wantErr: true},
+		{name: "wraps access token generation errors", accessErr: errors.New("sign failed"), wantErr: true},
+		{name: "wraps refresh token generation errors", refreshErr: errors.New("sign failed"), wantErr: true},
+		{name: "rejects a concurrent refresh that already rotated", saveErr: persistance.ErrConcurrentModification, wantErr: true},
+		{name: "wraps token rotation persistence errors", saveErr: errors.New("update failed"), wantErr: true},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
-			verifier := &refreshVerifierStub{claims: tt.claims, err: tt.verifyErr}
+			claims := valid
+			expiry := time.Now().Add(20 * time.Minute)
+			if tt.expired {
+				expiry = time.Now().Add(-time.Second)
+			}
+			previousAccessID := ids.NewTokenId()
+			previousAccessExpiry := expiry.Add(-time.Minute)
+			p := auth.SessionPrimitives{
+				SessionId: valid.SessionID.String(), UserId: valid.UserID.String(), Role: vo.SubscriptionUserRole.String(),
+				AccessToken:  auth.AccessTokenPrimitives{JTI: previousAccessID.String(), ExpiresAt: previousAccessExpiry},
+				RefreshToken: auth.RefreshTokenPrimitives{JTI: valid.TokenID.String(), ExpiresAt: expiry},
+				CSRFToken:    "csrf-token", ExpiresAt: expiry, Version: 2,
+			}
+			if tt.stale {
+				p.RefreshToken.JTI = ids.NewTokenId().String()
+			}
+			session, err := auth.SessionFromPrimitives(p)
+			require.NoError(t, err)
+			if tt.missingSession {
+				session = nil
+			}
+			csrf := "csrf-token"
+			if tt.invalidCSRF {
+				csrf = "wrong-token"
+			}
+			verifier := &refreshVerifierStub{claims: &claims, err: tt.verifyErr}
 			access, refresh, bus := &refreshAccessGenerator{err: tt.accessErr}, &refreshTokenGenerator{err: tt.refreshErr}, &refreshBus{}
-			tokens := &refreshTokens{rotated: !tt.rotationLost, err: tt.rotateErr}
-			csrfVerifier := &refreshCSRFVerifier{err: tt.csrfErr}
+			sessions := &refreshSessions{session: session, loadErr: tt.loadErr, saveErr: tt.saveErr}
 			authorization := &refreshAuthorization{role: vo.SubscriptionUserRole, memberships: tt.memberships, err: tt.authorizationErr}
 			if tt.userMissing {
 				authorization.role = ""
 			}
-			svc := refresh_session.NewService(verifier, access, refresh, csrfVerifier, tokens, authorization, bus)
-			result, err := svc.Refresh(context.Background(), refresh_session.NewQuery("refresh-token", "csrf-token"))
-			require.Equal(t, tt.wantErr, err != nil)
-			if tt.csrfErr != nil || !tt.wantErr {
-				require.Equal(t, tt.claims.SessionID, csrfVerifier.sessionID)
-				require.Equal(t, "csrf-token", csrfVerifier.token)
-			}
-			if tt.csrfErr != nil {
-				require.ErrorIs(t, err, tt.csrfErr)
-			}
+			finder := authDomainServices.NewUserProjectionFinder(authorization)
+			svc := refresh_session.NewService(&refreshResolverStub{verifier: verifier, sessions: sessions}, access, refresh, sessions, finder, bus)
+			result, err := svc.Refresh(context.Background(), refresh_session.NewQuery("refresh-token", csrf))
 			require.Equal(t, "refresh-token", verifier.token)
-			if !tt.wantErr || tt.rotationLost || tt.rotateErr != nil {
-				require.Equal(t, tt.claims.SessionID, tokens.sessionID)
-				require.Equal(t, tt.claims.TokenID, tokens.current)
-				require.Equal(t, refresh.session.RefreshTokenId(), tokens.replacement)
-				require.NotEqual(t, tokens.current, tokens.replacement)
-			} else {
-				require.True(t, tokens.replacement.IsEmpty())
-			}
+			require.Equal(t, tt.wantErr, err != nil)
 			if tt.wantErr {
 				require.Nil(t, result)
 				require.Zero(t, bus.events)
-				if tt.accessErr == nil && tt.refreshErr == nil && !tt.rotationLost && tt.rotateErr == nil {
-					require.Nil(t, access.session)
-					require.Nil(t, refresh.session)
+				if tt.saveErr == nil {
+					require.Nil(t, sessions.saved)
 				}
 				return
 			}
-			got, ok := result.(refresh_session.Result)
-			require.True(t, ok)
+			got := result.(refresh_session.Result)
 			require.Equal(t, "access-token", got.AccessToken)
 			require.Equal(t, "refresh-token", got.RefreshToken)
-			require.Equal(t, valid.SessionExpiresAt, got.SessionExpiresAt)
-			require.Equal(t, valid.SessionExpiresAt, got.AccessExpiresAt)
+			require.Equal(t, expiry, got.SessionExpiresAt)
+			require.Equal(t, expiry, got.AccessExpiresAt)
 			require.Equal(t, userID, authorization.userID)
-			require.Same(t, access.session, refresh.session)
-			session := access.session.ToPrimitives()
-			require.Equal(t, vo.SubscriptionUserRole.String(), session.Role)
-			require.Equal(t, tt.memberships, session.Memberships)
+			require.Equal(t, valid.SessionID, sessions.id)
+			require.Same(t, session, sessions.saved)
+			require.Same(t, session, access.session)
+			require.Same(t, session, refresh.session)
+			require.NotEqual(t, valid.TokenID.String(), session.ToPrimitives().RefreshToken.JTI)
+			require.Error(t, session.EnsureTokenActive(previousAccessID, auth.AccessTokenType))
+			currentAccessID, err := ids.NewTokenIdFromString(session.ToPrimitives().AccessToken.JTI)
+			require.NoError(t, err)
+			require.NoError(t, session.EnsureTokenActive(currentAccessID, auth.AccessTokenType))
+			require.Equal(t, tt.memberships, session.ToPrimitives().Memberships)
 			require.Equal(t, 1, bus.events)
 		})
 	}

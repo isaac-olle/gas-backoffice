@@ -8,6 +8,7 @@ import (
 	"github.com/isaac-olle/gas-backoffice/internal/bounded_contexts/backoffice/auth/vos"
 	"github.com/isaac-olle/gas-backoffice/internal/shared/domain/vo"
 	"github.com/isaac-olle/gas-backoffice/internal/shared/domain/vo/ids"
+	"github.com/isaac-olle/gas-backoffice/internal/shared/persistance"
 )
 
 const (
@@ -17,18 +18,8 @@ const (
 	LoginStateTTL    = 10 * time.Minute
 )
 
-// SessionRepository persists the server-side state that makes JWT sessions
-// revocable. Access and refresh tokens share the same session ID.
 type SessionRepository interface {
-	SaveSession(context.Context, *Session) error
-	IsActive(context.Context, ids.SessionId) (bool, error)
-	Logout(context.Context, ids.SessionId) error
-}
-
-type RefreshTokenRepository interface {
-	// FindCurrentRefreshTokenExpiry returns a zero time if the token or its session is no longer active.
-	FindCurrentRefreshTokenExpiry(ctx context.Context, sessionID ids.SessionId, tokenID ids.RefreshTokenId) (time.Time, error)
-	RotateRefreshToken(ctx context.Context, sessionID ids.SessionId, current, replacement ids.RefreshTokenId) (bool, error)
+	persistance.Repository[*Session, ids.SessionId]
 }
 
 type IdpConnector interface {
@@ -71,45 +62,32 @@ type RefreshTokenGenerator interface {
 }
 
 type RefreshTokenClaims struct {
-	SessionID        ids.SessionId
-	TokenID          ids.RefreshTokenId
-	UserID           string
-	Picture          string
-	SessionExpiresAt time.Time
+	SessionID ids.SessionId
+	TokenID   ids.TokenId
+	UserID    ids.UserId
+	Picture   string
 }
 
 type RefreshTokenVerifier interface {
 	Verify(ctx context.Context, token string) (*RefreshTokenClaims, error)
 }
 
-type AccessTokenMembership struct {
-	SubscriptionID string
-	Role           string
-}
-
 type AccessTokenClaims struct {
-	SessionID   string
-	Subject     string
-	Role        string
-	Memberships []AccessTokenMembership
+	SessionID   ids.SessionId
+	TokenID     ids.TokenId
+	Subject     ids.UserId
+	Role        vo.Role
+	Memberships []vo.SubscriptionMembership
 	Picture     string
 	Scope       string
+	Scopes      []string
 }
 
 type AccessTokenVerifier interface {
 	VerifyAccess(ctx context.Context, token string) (AccessTokenClaims, error)
-	VerifyAccessSession(ctx context.Context, token string) (string, error)
 }
 
 type SessionTokenResolver interface {
-	Resolve(ctx context.Context, accessToken, refreshToken string) (ids.SessionId, error)
-}
-
-type RefreshAuthorizationRepository interface {
-	// FindCurrentAuthorization returns an empty role when the user is missing or deleted.
-	FindCurrentAuthorization(ctx context.Context, userID ids.UserId) (vo.Role, []vo.SubscriptionMembership, error)
-}
-
-type CSRFTokenVerifier interface {
-	Verify(context.Context, ids.SessionId, string) error
+	ResolveAccessToken(ctx context.Context, accessToken, csrfToken string, requireCSRF bool) (*Session, error)
+	ResolveRefreshToken(ctx context.Context, refreshToken, csrfToken string, requireCSRF bool) (*Session, error)
 }

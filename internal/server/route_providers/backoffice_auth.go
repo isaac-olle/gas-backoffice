@@ -26,6 +26,7 @@ func registerAuth(g *gin.RouterGroup, p *Backoffice) {
 		p.executor.Run(authHandlers.NewRefreshHandler(p.queryBus)),
 	)
 	auth.POST("/logout",
+		middlewares.SessionAuthentication(p.sessionResolver),
 		p.executor.Run(authHandlers.NewLogoutHandler(p.commandExecutor)),
 	)
 }

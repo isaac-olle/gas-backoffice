@@ -18,6 +18,7 @@ import (
 
 	"github.com/isaac-olle/gas-backoffice/cmd/api/bootstrap/modules"
 	"github.com/isaac-olle/gas-backoffice/config"
+	authInfra "github.com/isaac-olle/gas-backoffice/internal/bounded_contexts/backoffice/auth/infrastructure"
 	"github.com/isaac-olle/gas-backoffice/internal/server"
 	"github.com/isaac-olle/gas-backoffice/internal/server/middlewares"
 	"github.com/isaac-olle/gas-backoffice/internal/server/route_providers"
@@ -59,6 +60,8 @@ func Run() error {
 		return fmt.Errorf("failed to create encrypter: %w", err)
 	}
 
+	sessionStore := authInfra.NewPostgresSessionRepository(postgresPool, encrypter)
+
 	authorizeService, tokenService, authClientService, createSessionService, jwksService, _ := modules.RegisterProtocol(
 		postgresPool,
 		qryBus,
@@ -74,13 +77,14 @@ func Run() error {
 	}
 	authorizeEndpoint := cfg.Application.ProtocolUrl + "/oidc/authorize"
 	jwksEndpoint := cfg.Application.ProtocolUrl + "/oidc/jwks"
-	modules.RegisterBackoffice(
+	sessionResolver := modules.RegisterBackoffice(
 		postgresPool,
 		cmdBus,
 		qryBus,
 		outboxEventBus,
 		subsManager,
 		encrypter,
+		sessionStore,
 		cfg.Application.BackofficeClientId,
 		cfg.Application.BackofficeProtectedResourceId,
 		cfg.Application.BackofficeClientRedirectUri,
@@ -127,7 +131,7 @@ func Run() error {
 		managers,
 		cfg.Server.AllowedOrigins,
 		route_providers.NewBackoffice(
-			hm, qryBus, commandExecutor, cfg.Server.AllowedOrigins, cfg.Server.CookieOrigins,
+			hm, qryBus, commandExecutor, sessionResolver, cfg.Server.AllowedOrigins, cfg.Server.CookieOrigins,
 		),
 		route_providers.NewProtocol(hm, authorizeService, tokenService, authClientService, jwksService, createSessionService, managers...),
 		route_providers.NewSeed(postgresPool, commandExecutor, cfg.Application.SeedToken),

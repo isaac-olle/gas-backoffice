@@ -2,84 +2,40 @@ package authenticate
 
 import (
 	"context"
+	"errors"
 
 	"github.com/isaac-olle/gas-backoffice/internal/bounded_contexts/backoffice/auth"
+	authDomainServices "github.com/isaac-olle/gas-backoffice/internal/bounded_contexts/backoffice/auth/domain_services"
 	"github.com/isaac-olle/gas-backoffice/internal/shared/app_errors"
-	"github.com/isaac-olle/gas-backoffice/internal/shared/domain/vo"
-	"github.com/isaac-olle/gas-backoffice/internal/shared/domain/vo/ids"
 )
 
-type Result struct {
-	Author  *vo.UserAuthor
-	Picture string
-	Scopes  []string
-}
-
 type Service struct {
-	tokens   auth.AccessTokenVerifier
-	sessions auth.SessionRepository
-	csrf     auth.CSRFTokenVerifier
+	resolver             auth.SessionTokenResolver
+	userProjectionFinder *authDomainServices.UserProjectionFinder
 }
 
-func NewService(tokens auth.AccessTokenVerifier, sessions auth.SessionRepository, csrf auth.CSRFTokenVerifier) *Service {
-	return &Service{tokens: tokens, sessions: sessions, csrf: csrf}
+func NewService(resolver auth.SessionTokenResolver, userProjectionFinder *authDomainServices.UserProjectionFinder) *Service {
+	return &Service{resolver: resolver, userProjectionFinder: userProjectionFinder}
 }
 
 func (s *Service) Authenticate(ctx context.Context, qry *Query) (any, error) {
-	claims, err := s.tokens.VerifyAccess(ctx, qry.token)
+	session, err := s.resolver.ResolveAccessToken(ctx, qry.token, qry.csrfToken, qry.requireCSRF)
 	if err != nil {
-		return nil, err
-	}
-	if claims.SessionID == "" {
-		return nil, app_errors.UnauthorizedError("MISSING_SESSION_ID")
-	}
-	sessionID, err := ids.NewSessionIdFromString(claims.SessionID)
-	if err != nil {
-		return nil, app_errors.UnauthorizedError("INVALID_SESSION_ID").WithCause(err, false)
-	}
-	active, err := s.sessions.IsActive(ctx, sessionID)
-	if err != nil || !active {
-		return nil, app_errors.UnauthorizedError("SESSION_REVOKED")
-	}
-	if qry.requireCSRF {
-		if err := s.csrf.Verify(ctx, sessionID, qry.csrfToken); err != nil {
+		var appErr *app_errors.AppError
+		if errors.As(err, &appErr) && appErr.Type == app_errors.ForbiddenErrorType {
 			return nil, err
 		}
+		return nil, app_errors.UnauthorizedError("INVALID_ACCESS_TOKEN").WithCause(err, false)
 	}
 
-	if claims.Role == "" {
-		return nil, app_errors.UnauthorizedError("MISSING_SYSTEM_ROLE")
-	}
-	memberships, err := extractMemberships(claims.Memberships)
+	projection, err := s.userProjectionFinder.Find(ctx, session)
 	if err != nil {
+		var appErr *app_errors.AppError
+		if errors.As(err, &appErr) && appErr.Type == app_errors.NotFoundErrorType {
+			return nil, app_errors.UnauthorizedError("INVALID_AUTHOR")
+		}
 		return nil, err
 	}
-	role, err := vo.RoleFromSystemRoleClaim(claims.Role)
-	if err != nil {
-		return nil, app_errors.UnauthorizedError("INVALID_SYSTEM_ROLE").WithCause(err, false)
-	}
-	author, err := vo.NewUserAuthorWithMemberships(claims.Subject, claims.Subject, role, memberships)
-	if err != nil {
-		return nil, app_errors.UnauthorizedError("INVALID_AUTHOR").WithCause(err, false)
-	}
-	return Result{Author: author, Picture: claims.Picture, Scopes: vo.ParseScopes(claims.Scope)}, nil
-}
-
-func extractMemberships(values []auth.AccessTokenMembership) ([]vo.SubscriptionMembership, error) {
-	memberships := make([]vo.SubscriptionMembership, 0, len(values))
-	for _, membership := range values {
-		if membership.SubscriptionID == "" || membership.Role == "" {
-			return nil, app_errors.UnauthorizedError("INVALID_MEMBERSHIP")
-		}
-		id, err := ids.NewSubscriptionIdFromString(membership.SubscriptionID)
-		if err != nil {
-			return nil, app_errors.UnauthorizedError("INVALID_MEMBERSHIP").WithCause(err, false)
-		}
-		role, err := vo.NewSubscriptionRole(membership.Role)
-		if err != nil {
-			return nil, app_errors.UnauthorizedError("INVALID_MEMBERSHIP").WithCause(err, false)
-		}
-		memberships = append(memberships, vo.NewSubscriptionMembership(id, role))
-	}
-	return memberships, nil
+	authContext := session.BuildAuthContext(projection)
+	return authContext, nil
 }

@@ -1,5 +1,16 @@
 services:
 
+  valkey:
+    image: valkey/valkey:8.1.12-alpine
+    profiles: ["valkey"]
+    ports:
+      - "127.0.0.1:6379:6379"
+    healthcheck:
+      test: ["CMD", "valkey-cli", "ping"]
+      interval: 2s
+      timeout: 5s
+      retries: 15
+
   postgres:
     container_name: gas-postgres
     image: postgres:17-alpine

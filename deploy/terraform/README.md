@@ -7,6 +7,25 @@ application's SQL migrations, which run in the app's pre-deploy job.
 
 This module must not perform an automatic `destroy` of the existing database.
 
+## Backoffice session store
+
+Backoffice sessions use the application's existing `POSTGRES_DSN`. The
+pre-deploy job applies pending session schema migrations. It does not copy
+sessions from Valkey or clear existing PostgreSQL sessions. Sessions left in
+Valkey will not be available after the application switches to PostgreSQL.
+See [ADR-013](../../docs/adr/0013-store-backoffice-sessions-in-postgresql.md)
+for rollout behavior.
+
+To clear existing PostgreSQL backoffice sessions during cutover, stop the
+backoffice API instances and run the cleanup against the target database:
+
+```sh
+psql "$MIGRATIONS_DSN" -v ON_ERROR_STOP=1 -f scripts/clear-backoffice-sessions.sql
+```
+
+Run this command from the repository root. Start the API instances on the
+PostgreSQL-backed release after the cleanup.
+
 ## One-time database state transition
 
 Before running the plan, remove only the database resource from Terraform state:

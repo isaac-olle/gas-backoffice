@@ -8,7 +8,6 @@ import (
 
 	"github.com/isaac-olle/gas-backoffice/internal/bounded_contexts/backoffice/auth"
 	"github.com/isaac-olle/gas-backoffice/internal/bounded_contexts/backoffice/auth/application/create_session"
-	"github.com/isaac-olle/gas-backoffice/internal/bounded_contexts/backoffice/auth/domain/user_projection"
 	"github.com/isaac-olle/gas-backoffice/internal/shared/app_errors"
 	"github.com/isaac-olle/gas-backoffice/internal/shared/buses/event"
 	"github.com/isaac-olle/gas-backoffice/internal/shared/domain/vo/ids"
@@ -39,14 +38,18 @@ func (c *createSessionTokenClient) ExchangeCode(_ context.Context, code, verifie
 }
 
 type createSessionProjectionRepo struct {
-	projection *user_projection.UserProjection
+	projection *auth.UserProjection
 	err        error
 	email      string
 }
 
-func (r *createSessionProjectionRepo) FindByEmail(_ context.Context, email string) (*user_projection.UserProjection, error) {
+func (r *createSessionProjectionRepo) FindByEmail(_ context.Context, email string) (*auth.UserProjection, error) {
 	r.email = email
 	return r.projection, r.err
+}
+
+func (r *createSessionProjectionRepo) FindUser(context.Context, *auth.Session) (*auth.CurrentAuthorization, error) {
+	return nil, nil
 }
 
 type createSessionTokenGenerator struct {
@@ -76,20 +79,17 @@ type createSessionCSRFGenerator struct{}
 func (createSessionCSRFGenerator) GenerateCSRFToken() string { return "csrf-token" }
 
 type createSessionRepository struct {
+	auth.SessionRepository
 	saveErr error
 	saved   int
 	session *auth.Session
 }
 
-func (r *createSessionRepository) SaveSession(_ context.Context, session *auth.Session) error {
+func (r *createSessionRepository) Insert(_ context.Context, session *auth.Session) error {
 	r.saved++
 	r.session = session
 	return r.saveErr
 }
-func (*createSessionRepository) IsActive(context.Context, ids.SessionId) (bool, error) {
-	return true, nil
-}
-func (*createSessionRepository) Logout(context.Context, ids.SessionId) error { return nil }
 
 type createSessionBus struct{ events int }
 
@@ -98,11 +98,11 @@ func (b *createSessionBus) Publish(_ context.Context, e []event.Event) { b.event
 func TestExchange(t *testing.T) {
 	t.Parallel()
 	const loginBinding = "login-binding"
-	validProjection := &user_projection.UserProjection{UserId: ids.NewUserId().String(), Email: "ada@example.com", SystemRole: "system_administrator", AdminId: ids.NewUserId().String()}
+	validProjection := &auth.UserProjection{UserId: ids.NewUserId().String(), Email: "ada@example.com", SystemRole: "system_administrator", AdminId: ids.NewUserId().String()}
 	tests := []struct {
 		name                                                                   string
 		decoderErr, exchangeErr, projectionErr, saveErr, accessErr, refreshErr error
-		projection                                                             *user_projection.UserProjection
+		projection                                                             *auth.UserProjection
 		unverifiedEmail                                                        bool
 		wantErr                                                                bool
 	}{
@@ -111,7 +111,7 @@ func TestExchange(t *testing.T) {
 		{name: "wraps token exchange errors", exchangeErr: errors.New("exchange failed"), projection: validProjection, wantErr: true},
 		{name: "rejects an unverified email that matches an administrator", projection: validProjection, unverifiedEmail: true, wantErr: true},
 		{name: "rejects users without a projection", projectionErr: errors.New("not a member"), projection: validProjection, wantErr: true},
-		{name: "rejects invalid projection identifiers and roles", projection: &user_projection.UserProjection{UserId: "bad-id", SystemRole: "bad-role", AdminId: "bad-id"}, wantErr: true},
+		{name: "rejects invalid projection identifiers and roles", projection: &auth.UserProjection{UserId: "bad-id", SystemRole: "bad-role"}, wantErr: true},
 		{name: "wraps session persistence errors", projection: validProjection, saveErr: errors.New("save failed"), wantErr: true},
 		{name: "wraps access token generation errors", projection: validProjection, accessErr: errors.New("sign failed"), wantErr: true},
 		{name: "wraps refresh token generation errors", projection: validProjection, refreshErr: errors.New("sign failed"), wantErr: true},
@@ -150,8 +150,8 @@ func TestExchange(t *testing.T) {
 			require.Equal(t, "access-token", got.AccessToken)
 			require.Equal(t, "refresh-token", got.RefreshToken)
 			require.Equal(t, "csrf-token", got.CSRFToken)
-			require.Equal(t, sessions.session.AccessExpiresAt(), got.AccessExpiresAt)
-			require.Equal(t, sessions.session.ExpiresAt(), got.SessionExpiresAt)
+			require.Equal(t, sessions.session.ToPrimitives().AccessToken.ExpiresAt, got.AccessExpiresAt)
+			require.Equal(t, sessions.session.ToPrimitives().ExpiresAt, got.SessionExpiresAt)
 			require.Equal(t, auth.SessionTTL-auth.AccessTokenTTL, got.SessionExpiresAt.Sub(got.AccessExpiresAt))
 			require.Equal(t, "pkce-verifier", client.verifier)
 			require.Equal(t, "google", client.idpReferenceName)

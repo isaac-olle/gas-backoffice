@@ -7,6 +7,7 @@ import (
 	logoutSession "github.com/isaac-olle/gas-backoffice/internal/bounded_contexts/backoffice/auth/application/logout"
 	"github.com/isaac-olle/gas-backoffice/internal/server/middlewares/authenticators"
 	"github.com/isaac-olle/gas-backoffice/internal/shared/buses/command"
+	"github.com/isaac-olle/gas-backoffice/internal/shared/domain/vo/ids"
 )
 
 type LogoutHandler struct{ commands command.CommandExecutor }
@@ -16,9 +17,11 @@ func NewLogoutHandler(commands command.CommandExecutor) *LogoutHandler {
 }
 
 func (h *LogoutHandler) Execute(c *gin.Context) (any, error) {
-	accessToken, _ := c.Cookie(authenticators.AccessTokenCookieName)
-	refreshToken, _ := c.Cookie(authenticators.RefreshTokenCookieName)
-	return nil, h.commands.SingleExecution(c.Request.Context(), logoutSession.NewCommand(accessToken, refreshToken, c.GetHeader("X-CSRF-Token")))
+	sessionID, ok := ids.SessionIdFromContext(c.Request.Context())
+	if !ok {
+		return nil, nil
+	}
+	return nil, h.commands.SingleExecution(c.Request.Context(), logoutSession.NewCommand(sessionID))
 }
 
 func (h *LogoutHandler) Success(c *gin.Context, _ any) error {

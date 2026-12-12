@@ -4,18 +4,17 @@ import (
 	"context"
 
 	"github.com/isaac-olle/gas-backoffice/internal/shared/buses/command"
+	"github.com/isaac-olle/gas-backoffice/internal/shared/domain/vo/ids"
 )
 
 const CommandType command.Type = "command.backoffice.auth.logout"
 
 type Command struct {
-	accessToken  string
-	refreshToken string
-	csrfToken    string
+	sessionID ids.SessionId
 }
 
-func NewCommand(accessToken, refreshToken, csrfToken string) *Command {
-	return &Command{accessToken: accessToken, refreshToken: refreshToken, csrfToken: csrfToken}
+func NewCommand(sessionID ids.SessionId) *Command {
+	return &Command{sessionID: sessionID}
 }
 
 func (c *Command) Type() command.Type { return CommandType }

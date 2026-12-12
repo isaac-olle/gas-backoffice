@@ -7,7 +7,6 @@ import (
 	"fmt"
 
 	"github.com/isaac-olle/gas-backoffice/internal/bounded_contexts/backoffice/auth"
-	"github.com/isaac-olle/gas-backoffice/internal/bounded_contexts/backoffice/auth/domain/user_projection"
 	"github.com/isaac-olle/gas-backoffice/internal/shared/domain/vo"
 	"github.com/isaac-olle/gas-backoffice/internal/shared/domain/vo/ids"
 	"github.com/isaac-olle/gas-backoffice/internal/shared/persistance/infrastructure"
@@ -16,7 +15,7 @@ import (
 )
 
 type UserProjectionRepository struct {
-	postgres *infrastructure.PostgresRepository[*user_projection.UserProjection]
+	postgres *infrastructure.PostgresRepository[*auth.UserProjection]
 }
 
 const currentMemberships = `COALESCE((
@@ -30,11 +29,11 @@ const currentMemberships = `COALESCE((
 
 func NewUserProjectionRepository(db *pgxpool.Pool) *UserProjectionRepository {
 	return &UserProjectionRepository{
-		postgres: infrastructure.NewPostgresRepository[*user_projection.UserProjection](db),
+		postgres: infrastructure.NewPostgresRepository[*auth.UserProjection](db),
 	}
 }
 
-func (r *UserProjectionRepository) FindByEmail(ctx context.Context, email string) (*user_projection.UserProjection, error) {
+func (r *UserProjectionRepository) FindByEmail(ctx context.Context, email string) (*auth.UserProjection, error) {
 	query := `
 		SELECT u.id, u.email, u.system_role,
 			CASE WHEN u.system_role = 'system_administrator' THEN u.id ELSE u.author_id END AS admin_id, ` + currentMemberships + `
@@ -44,35 +43,45 @@ func (r *UserProjectionRepository) FindByEmail(ctx context.Context, email string
 	return r.postgres.Find(ctx, query, r.fromRow, email)
 }
 
-func (r *UserProjectionRepository) FindCurrentAuthorization(ctx context.Context, userID ids.UserId) (vo.Role, []vo.SubscriptionMembership, error) {
+func (r *UserProjectionRepository) FindUser(ctx context.Context, session *auth.Session) (*auth.CurrentAuthorization, error) {
+	userID := session.ToPrimitives().UserId
 	// TODO: Measure this query under load. Reading memberships on every token refresh could become a bottleneck.
 	query := `
-		SELECT u.system_role, ` + currentMemberships + `
+		SELECT u.id, CASE WHEN u.system_role = 'system_administrator' THEN u.id ELSE u.author_id END AS admin_id,
+			u.system_role, ` + currentMemberships + `
 		FROM backoffice.users u
 		WHERE u.id = $1 AND u.deleted_at IS NULL
 	`
-	var rawRole string
+	var rawUserId, rawAdminId, rawRole string
 	var rawMemberships []byte
-	err := r.postgres.QueryRow(ctx, query, userID.String()).Scan(&rawRole, &rawMemberships)
+	err := r.postgres.QueryRow(ctx, query, userID).Scan(&rawUserId, &rawAdminId, &rawRole, &rawMemberships)
 	if errors.Is(err, pgx.ErrNoRows) {
-		return "", nil, nil
+		return nil, nil
 	}
 	if err != nil {
-		return "", nil, fmt.Errorf("read current user authorization: %w", err)
+		return nil, fmt.Errorf("read current user authorization: %w", err)
 	}
 	role, err := vo.NewRole(rawRole)
 	if err != nil {
-		return "", nil, err
+		return nil, err
+	}
+	userId, err := ids.NewUserIdFromString(rawUserId)
+	if err != nil {
+		return nil, fmt.Errorf("read current user authorization: invalid user id: %w", err)
+	}
+	adminId, err := ids.NewUserIdFromString(rawAdminId)
+	if err != nil {
+		return nil, fmt.Errorf("read current user authorization: invalid admin id: %w", err)
 	}
 	var memberships []vo.SubscriptionMembership
 	if err = json.Unmarshal(rawMemberships, &memberships); err != nil {
-		return "", nil, fmt.Errorf("unmarshal current memberships: %w", err)
+		return nil, fmt.Errorf("unmarshal current memberships: %w", err)
 	}
-	return role, memberships, nil
+	return &auth.CurrentAuthorization{UserId: userId, AdminId: adminId, Role: role, Memberships: memberships}, nil
 }
 
-func (r *UserProjectionRepository) fromRow(row pgx.Row) (*user_projection.UserProjection, error) {
-	var p user_projection.UserProjection
+func (r *UserProjectionRepository) fromRow(row pgx.Row) (*auth.UserProjection, error) {
+	var p auth.UserProjection
 	var memberships []byte
 	err := row.Scan(&p.UserId, &p.Email, &p.SystemRole, &p.AdminId, &memberships)
 	if errors.Is(err, pgx.ErrNoRows) {
@@ -84,12 +93,7 @@ func (r *UserProjectionRepository) fromRow(row pgx.Row) (*user_projection.UserPr
 	if err = json.Unmarshal(memberships, &p.Memberships); err != nil {
 		return nil, fmt.Errorf("unmarshal memberships: %w", err)
 	}
-	p.SubscriptionIds = make([]string, 0, len(p.Memberships))
-	for _, membership := range p.Memberships {
-		p.SubscriptionIds = append(p.SubscriptionIds, membership.SubscriptionId.String())
-	}
 	return &p, nil
 }
 
-var _ user_projection.Repository = (*UserProjectionRepository)(nil)
-var _ auth.RefreshAuthorizationRepository = (*UserProjectionRepository)(nil)
+var _ auth.UserProjectionRepository = (*UserProjectionRepository)(nil)

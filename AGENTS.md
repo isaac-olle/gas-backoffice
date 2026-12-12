@@ -300,8 +300,15 @@ v2/tests/{unit,integration}/, v2/tests/support.py
   `backoffice_access`; session refresh uses `backoffice_refresh`. See [ADR-007](docs/adr/0007-distinguish-backoffice-access-and-refresh-tokens.md).
 - Backoffice refresh tokens carry a signed `jti`. Rotate the session's current ID atomically before
   sending replacement cookies. See [ADR-008](docs/adr/0008-rotate-backoffice-refresh-tokens-on-use.md).
+- The backoffice `AccessTokenVerifier` verifies the JWT and maps `sid`, `jti`, `sub`, system role and
+  membership claims into typed VOs in `AccessTokenClaims`. Keep this translation in infrastructure so
+  application and domain services consume typed claims without reparsing them.
+- A backoffice session has exactly one current access-token `jti` and one current refresh-token `jti`.
+  Refresh replaces both; tokens issued before that refresh are invalid immediately.
 - Backoffice sessions expire eight hours after login. Access tokens last up to one hour, and refresh
   tokens share the original session deadline. See [ADR-011](docs/adr/0011-limit-backoffice-session-lifetime.md).
+- Use PostgreSQL for backoffice session storage. See
+  [ADR-013](docs/adr/0013-store-backoffice-sessions-in-postgresql.md).
 - Security verifies `private_key_jwt` against the configured token endpoint audience. The protocol
   adapter checks reuse of the verified `jti` within its process. See [ADR-009](docs/adr/0009-validate-and-consume-client-assertions.md).
 - **Chain of responsibility:** `HandlerChain` runs several handlers in one transaction; the error middleware
