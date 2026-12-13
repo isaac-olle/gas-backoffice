@@ -37,7 +37,7 @@ func TestIntegrationPostgresSessionRepository(t *testing.T) {
 			return encrypted, err
 		},
 		func(ctx context.Context, id ids.SessionId) error {
-			_, err := pool.Exec(ctx, `UPDATE backoffice.sessions SET created_at = NOW() - INTERVAL '9 hours' WHERE id = $1`, id.String())
+			_, err := pool.Exec(ctx, `UPDATE backoffice.sessions SET expires_at = NOW() - INTERVAL '1 second' WHERE id = $1`, id.String())
 			return err
 		})
 }
