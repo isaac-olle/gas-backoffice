@@ -7,6 +7,9 @@ The schema migrations are kept as a clean-install baseline. The
 known partially migrated `backoffice.sessions` schema by adding the columns
 expected by the current application. It is not a general upgrade path for other
 existing schemas; validate those separately before applying this migration set.
+Session expiry columns have defaults for inserts from an older API instance
+during a rolling deployment; the current repository always supplies the session
+deadlines explicitly.
 
 ## Format
 

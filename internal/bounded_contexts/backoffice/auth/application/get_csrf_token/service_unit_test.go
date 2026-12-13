@@ -19,13 +19,19 @@ import (
 type accessCookieVerifier struct {
 	auth.AccessTokenVerifier
 	id ids.SessionId
+	p  auth.SessionPrimitives
 }
 
 func (v accessCookieVerifier) VerifyAccess(_ context.Context, token string) (auth.AccessTokenClaims, error) {
 	if token != "access" {
 		return auth.AccessTokenClaims{}, errors.New("expired access token")
 	}
-	return auth.AccessTokenClaims{SessionID: v.id, TokenID: ids.TokenId{Uuid: v.id.Uuid}}, nil
+	subject, _ := ids.NewUserIdFromString(v.p.UserId)
+	role, _ := vo.NewRole(v.p.Role)
+	return auth.AccessTokenClaims{
+		SessionID: v.id, TokenID: ids.TokenId{Uuid: v.id.Uuid}, Subject: subject,
+		Role: role, Picture: v.p.Picture, Scopes: v.p.Scopes,
+	}, nil
 }
 
 type refreshCookieVerifier struct {
@@ -89,7 +95,7 @@ func TestGetCSRFTokenResolvesSession(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
 			sessions := &csrfSessions{p: csrfSessionState(current, "csrf-token")}
-			resolver := domain_services.NewSessionTokenResolver(accessCookieVerifier{id: accessID}, refreshCookieVerifier{id: refreshID, current: current}, sessions)
+			resolver := domain_services.NewSessionTokenResolver(accessCookieVerifier{id: accessID, p: sessions.p}, refreshCookieVerifier{id: refreshID, current: current}, sessions)
 			service := get_csrf_token.NewService(sessions, csrfGenerator{}, resolver)
 			result, err := service.Get(context.Background(), get_csrf_token.NewQuery(tt.access, tt.refresh))
 			require.Equal(t, tt.sessionID, sessions.lookedUp)
@@ -121,7 +127,7 @@ func TestGetCSRFTokenInitializesSession(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
 			sessions := &csrfSessions{p: csrfSessionState(ids.NewTokenId(), ""), saveErr: tt.saveErr}
-			resolver := domain_services.NewSessionTokenResolver(accessCookieVerifier{id: id}, nil, sessions)
+			resolver := domain_services.NewSessionTokenResolver(accessCookieVerifier{id: id, p: sessions.p}, nil, sessions)
 			service := get_csrf_token.NewService(sessions, csrfGenerator{}, resolver)
 			result, err := service.Get(context.Background(), get_csrf_token.NewQuery("access", ""))
 			require.Equal(t, tt.reads, sessions.reads)

@@ -47,6 +47,9 @@ func (s *Service) Refresh(ctx context.Context, qry *Query) (any, error) {
 	if err != nil {
 		return nil, err
 	}
+	if session == nil {
+		return nil, app_errors.UnauthorizedError(auth.ErrInvalidRefreshToken)
+	}
 
 	authorization, err := s.userProjectionFinder.Find(ctx, session)
 	if err != nil {

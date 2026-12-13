@@ -135,7 +135,9 @@ func (s *Session) VerifyCSRFToken(presented string) error {
 }
 
 func (s *Session) EnsureAccessClaimsMatch(claims AccessTokenClaims) error {
-	if s.sessionId != claims.SessionID || s.accessTokenId != claims.TokenID || s.userId != claims.Subject || s.role != claims.Role || s.picture != claims.Picture || !equalSessionScopes(s.scopes, claims.Scopes) {
+	if s.sessionId != claims.SessionID || s.accessTokenId != claims.TokenID ||
+		s.userId != claims.Subject || s.role != claims.Role || s.picture != claims.Picture ||
+		!equalSessionScopes(s.scopes, claims.Scopes) {
 		return app_errors.UnauthorizedError(ErrInvalidSessionToken).WithDescription("corrupt access_token please retry again")
 	}
 	return nil
@@ -186,10 +188,6 @@ func (s *Session) RotateRefreshToken(role vo.Role, memberships []vo.Subscription
 	s.refreshTokenId = ids.NewTokenId()
 	s.role = role
 	s.memberships = memberships
-	s.subscriptionIds = make([]ids.SubscriptionId, 0, len(memberships))
-	for _, membership := range memberships {
-		s.subscriptionIds = append(s.subscriptionIds, membership.SubscriptionId)
-	}
 	s.accessExpiresAt = accessExpiry(now, s.expiresAt)
 	s.recordIssued()
 	return nil

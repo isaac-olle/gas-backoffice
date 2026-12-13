@@ -106,6 +106,8 @@ func checkSessionRepository(
 	initialTokens := first.ToPrimitives()
 	previousAccess, err := ids.NewTokenIdFromString(initialTokens.AccessToken.JTI)
 	require.NoError(t, err)
+	previousRefresh, err := ids.NewTokenIdFromString(initialTokens.RefreshToken.JTI)
+	require.NoError(t, err)
 	for _, candidate := range []*auth.Session{first, second} {
 		require.NoError(t, candidate.RotateRefreshToken(vo.SubscriptionUserRole, nil))
 	}
@@ -121,7 +123,7 @@ func checkSessionRepository(
 	}
 	saved := read(repo)
 	require.Equal(t, 3, saved.ToPrimitives().Version)
-	require.Error(t, saved.EnsureCurrentRefreshToken(current))
+	require.Error(t, saved.EnsureCurrentRefreshToken(previousRefresh))
 	require.Error(t, saved.EnsureTokenActive(previousAccess, auth.AccessTokenType))
 	currentTokens := saved.ToPrimitives()
 	currentAccess, err := ids.NewTokenIdFromString(currentTokens.AccessToken.JTI)
@@ -130,7 +132,7 @@ func checkSessionRepository(
 	require.NoError(t, err)
 	require.NoError(t, saved.EnsureTokenActive(currentAccess, auth.AccessTokenType))
 	require.NoError(t, saved.EnsureCurrentRefreshToken(currentRefresh))
-	require.Error(t, saved.EnsureTokenActive(current, auth.RefreshTokenType))
+	require.Error(t, saved.EnsureTokenActive(previousRefresh, auth.RefreshTokenType))
 	require.WithinDuration(t, session.ToPrimitives().ExpiresAt, saved.ToPrimitives().ExpiresAt, time.Millisecond)
 	require.NoError(t, saved.VerifyCSRFToken("first-csrf"))
 

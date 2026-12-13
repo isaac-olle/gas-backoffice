@@ -51,7 +51,7 @@ func TestSessionAuthentication(t *testing.T) {
 	sessionID := ids.NewSessionId()
 	expiresAt := time.Now().Add(time.Hour)
 	session, err := auth.SessionFromPrimitives(auth.SessionPrimitives{
-		SessionId: sessionID.String(), UserId: userID, AdminId: userID, Role: vo.SubscriptionUserRole.String(),
+		SessionId: sessionID.String(), UserId: userID, Role: vo.SubscriptionUserRole.String(),
 		CSRFToken: "csrf", ExpiresAt: expiresAt, Version: 1,
 		AccessToken:  auth.AccessTokenPrimitives{JTI: ids.NewTokenId().String(), ExpiresAt: expiresAt},
 		RefreshToken: auth.RefreshTokenPrimitives{JTI: ids.NewTokenId().String(), ExpiresAt: expiresAt},
@@ -63,10 +63,11 @@ func TestSessionAuthentication(t *testing.T) {
 		resolveErr       error
 		csrf             string
 		wantNext, wantID bool
+		wantRefresh      bool
 	}{
 		{name: "accepts a current session from either cookie", session: session, csrf: "csrf", wantNext: true, wantID: true},
 		{name: "continues idempotent logout without a session", wantNext: true},
-		{name: "continues idempotent logout for invalid tokens", resolveErr: app_errors.UnauthorizedError("INVALID_SESSION_TOKEN"), wantNext: true},
+		{name: "continues idempotent logout for invalid tokens", resolveErr: app_errors.UnauthorizedError("INVALID_SESSION_TOKEN"), wantNext: true, wantRefresh: true},
 		{name: "rejects an invalid CSRF token", session: session, csrf: "wrong"},
 		{name: "aborts on session store errors", resolveErr: errors.New("Valkey unavailable")},
 	} {
@@ -89,7 +90,11 @@ func TestSessionAuthentication(t *testing.T) {
 			router.ServeHTTP(w, req)
 
 			require.Equal(t, "access", resolver.accessToken)
-			require.Equal(t, "refresh", resolver.refreshToken)
+			if tt.wantRefresh {
+				require.Equal(t, "refresh", resolver.refreshToken)
+			} else {
+				require.Empty(t, resolver.refreshToken)
+			}
 			require.Equal(t, tt.wantNext, reached)
 			require.Equal(t, tt.wantID, !gotID.IsEmpty())
 			if tt.wantID {

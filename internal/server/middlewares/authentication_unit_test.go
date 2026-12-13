@@ -69,7 +69,7 @@ func (*accessUserProjections) FindUser(_ context.Context, session *auth.Session)
 	if err != nil {
 		return nil, err
 	}
-	adminID, err := ids.NewUserIdFromString(p.AdminId)
+	adminID, err := ids.NewUserIdFromString(p.UserId)
 	if err != nil {
 		return nil, err
 	}
@@ -117,8 +117,8 @@ func (s *accessSessions) SearchById(_ context.Context, id ids.SessionId) (*auth.
 	refreshID := ids.NewTokenId()
 	expiresAt := time.Now().Add(time.Hour)
 	return auth.SessionFromPrimitives(auth.SessionPrimitives{
-		SessionId: id.String(), UserId: userSub, AdminId: userSub, Role: vo.SystemAdministratorClaim,
-		ExpiresAt: expiresAt, Version: 1, CSRFToken: "csrf-token",
+		SessionId: id.String(), UserId: userSub, Role: vo.SystemAdministratorClaim,
+		ExpiresAt: expiresAt, Version: 1, CSRFToken: "csrf-token", Scopes: []string{"users:read"},
 		AccessToken:  auth.AccessTokenPrimitives{JTI: userSub, ExpiresAt: expiresAt},
 		RefreshToken: auth.RefreshTokenPrimitives{JTI: refreshID.String(), ExpiresAt: expiresAt},
 	})
