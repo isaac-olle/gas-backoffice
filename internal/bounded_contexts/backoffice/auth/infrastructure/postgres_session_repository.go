@@ -54,7 +54,7 @@ func (r *PostgresSessionRepository) Insert(ctx context.Context, session *auth.Se
 		INSERT INTO backoffice.sessions (id, user_id, user_role, expires_at, csrf_token, scopes,
 			memberships, picture, refresh_token_id, refresh_token_expires_at,
 			access_token_id, access_token_expires_at, created_at, occ_version)
-		VALUES ($1, $2, $3, $4, NULLIF($5, ''), $6, $7, $8,
+		VALUES ($1, $2, $3, $4, NULLIF($5, ''), COALESCE($6, ARRAY[]::TEXT[]), $7, $8,
 			NULLIF($9::text, '')::uuid, $10, NULLIF($11::text, '')::uuid, $12, $13, $14)
 		ON CONFLICT (id) DO NOTHING
 	`, p.SessionId, p.UserId, p.Role, p.ExpiresAt, p.CSRFToken, p.Scopes,
@@ -74,7 +74,7 @@ func (r *PostgresSessionRepository) Save(ctx context.Context, session *auth.Sess
 	tag, err := r.postgres.SaveWithResult(ctx, `
 		UPDATE backoffice.sessions
 		SET user_id = $2, user_role = $3, expires_at = $4,
-		csrf_token = NULLIF($5, ''), scopes = $6, memberships = $7,
+		csrf_token = NULLIF($5, ''), scopes = COALESCE($6, ARRAY[]::TEXT[]), memberships = $7,
 		picture = $8, refresh_token_id = NULLIF($9::text, '')::uuid, refresh_token_expires_at = $10,
 		access_token_id = NULLIF($11::text, '')::uuid, access_token_expires_at = $12,
 		occ_version = occ_version + 1
