@@ -25,7 +25,7 @@ type totalsStub struct {
 
 func (r *totalsStub) Global(context.Context) (int64, error) { return 11, nil }
 
-func (r *totalsStub) Scoped(_ context.Context, ids []string) (int64, error) {
+func (r *totalsStub) BySubscriptions(_ context.Context, ids []string) (int64, error) {
 	r.subscriptionIDs = ids
 	return 7, nil
 }

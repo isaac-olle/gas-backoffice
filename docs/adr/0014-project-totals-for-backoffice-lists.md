@@ -34,10 +34,33 @@ The collection GETs for `clients`, `protected-resources`, `users`, `subscription
 
 Apply the totals and list-index migrations before rolling out the API and restart outbox consumers with the new subscribers. Quiesce legacy writers and consumers during cutover so a lifecycle event cannot be consumed by an old worker after the backfill. The migration locks the six source tables while it captures the baseline. The new workers can reconcile events left in the outbox from before the baseline.
 
-If a total drifts, check failed deliveries and compare the affected counter with a source count using the same visibility predicate. To rebuild the projection, pause writers and consumers, then replace the membership and counter rows in one transaction using the two backfill inserts in the totals migration. Keep the processed-event records and resume the consumers after the rebuild commits.
+If a total drifts, check failed deliveries and compare the affected counter with a source count using the same visibility predicate. To rebuild the projection, pause writers and consumers, then replace the membership and counter rows in one transaction using the two backfill inserts in the totals migration. Resume the consumers after the rebuild commits.
 
-The global audit and error rows serialize concurrent counter updates within each log. The outbox projection also stores one processed-event ID for each reconciled event.
+The global audit and error rows serialize concurrent counter updates within each log.
 
 ## Verification
 
 The Go unit suite and PostgreSQL integration tests passed. A migration cycle with existing data matched the source counts for all six lists, including scoped counts and soft-deleted fixtures. With 20,000 synthetic clients, PostgreSQL used the new index to retrieve the first administrator page. The filtered query used the existing subscription index.
+
+## Follow-up — Use group names for counter keys
+
+The totals migration follow-up renames the keys to `group_type` and `group_id` so they are distinct from the authorization scopes managed in Backoffice. A group can represent the complete collection, a subscription, or a creator. The migration preserves all counts and memberships.
+
+Apply the rename with the matching API and outbox worker version during cutover. When reusing the original backfill inserts for a rebuild, use `group_type` and `group_id` in place of the old column names.
+
+## Follow-up — Reconcile membership on replay
+
+The outbox worker serializes reconciliation per aggregate and compares the stored membership with the current source row in the same transaction. Replays produce no counter change when those states already match, so the migration drops the separate processed-event table. A schema rollback recreates it empty. The rolled-back worker can rebuild its entries during normal processing while reconciliation continues to protect the totals.
+
+## Follow-up — Audit and error counter keys
+
+The migration seeds each log counter with a `COUNT(*)` of the retained source rows. Both counters live in `backoffice.totals`, where `group_type = 'global'` and `group_id = ''`.
+
+| Source table | PostgreSQL trigger | Counter key in `backoffice.totals.table_name` |
+|---|---|---|
+| `events.audit_events` | `update_audit_total` | `audit_events` |
+| `public.errors` | `update_error_total` | `errors` |
+
+Both triggers call `backoffice.adjust_log_total()` after each inserted or deleted row. The function increments or decrements the counter in the source transaction, so the row change and the counter change commit or roll back together. Inserts skipped by `ON CONFLICT DO NOTHING` leave the counter unchanged.
+
+The API reads the stored counters for `pagination.total`. To verify either counter, compare its `total` with `COUNT(*)` on its source table in the same PostgreSQL statement.

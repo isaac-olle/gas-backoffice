@@ -27,7 +27,7 @@ func TestIntegrationClientTotalsAndPagination(t *testing.T) {
 	t.Cleanup(func() { _ = tx.Rollback(context.Background()) })
 	ctx = pg.ContextWithTx(ctx, tx)
 
-	owner, firstScope, secondScope := uuid.NewString(), uuid.NewString(), uuid.NewString()
+	owner, firstSubscription, secondSubscription := uuid.NewString(), uuid.NewString(), uuid.NewString()
 	first, second := uuid.NewString(), uuid.NewString()
 	if first > second {
 		first, second = second, first
@@ -35,34 +35,34 @@ func TestIntegrationClientTotalsAndPagination(t *testing.T) {
 	_, err = tx.Exec(ctx, "INSERT INTO backoffice.users (id, name) VALUES ($1, 'Owner')", owner)
 	require.NoError(t, err)
 	_, err = tx.Exec(ctx, "INSERT INTO backoffice.subscriptions (id, name, owner_id) VALUES ($1, 'First', $3), ($2, 'Second', $3)",
-		firstScope, secondScope, owner)
+		firstSubscription, secondSubscription, owner)
 	require.NoError(t, err)
 	_, err = tx.Exec(ctx, "INSERT INTO backoffice.clients (id, name, subscription_id) VALUES ($1, 'Same', $3), ($2, 'Same', $4)",
-		first, second, firstScope, secondScope)
+		first, second, firstSubscription, secondSubscription)
 	require.NoError(t, err)
 
 	totals := infrastructure.NewPostgresTotalsRepository(pg.NewTotalsStore(pool))
 	created := handlers.NewIncrementClientTotalsOnClientCreated(totals)
 	deleted := handlers.NewDecrementClientTotalsOnClientDeleted(totals)
-	firstCreated := backoffice.NewClientCreated(first, "Same", firstScope)
-	secondCreated := backoffice.NewClientCreated(second, "Same", secondScope)
+	firstCreated := backoffice.NewClientCreated(first, "Same", firstSubscription)
+	secondCreated := backoffice.NewClientCreated(second, "Same", secondSubscription)
 	require.NoError(t, created.Handle(ctx, firstCreated))
 	require.NoError(t, created.Handle(ctx, firstCreated))
 	require.NoError(t, created.Handle(ctx, secondCreated))
 
-	checkTotal := func(expected int64, scopes ...string) {
+	checkTotal := func(expected int64, subscriptionIDs ...string) {
 		t.Helper()
-		total, err := totals.Scoped(ctx, scopes)
+		total, err := totals.BySubscriptions(ctx, subscriptionIDs)
 		require.NoError(t, err)
 		require.Equal(t, expected, total)
 	}
-	checkTotal(1, firstScope, firstScope)
-	checkTotal(2, firstScope, secondScope)
+	checkTotal(1, firstSubscription, firstSubscription)
+	checkTotal(2, firstSubscription, secondSubscription)
 	checkTotal(0, uuid.NewString())
 
 	clientRepo := infrastructure.NewPostgresClientRepository(pool)
 	filter := criteria.Criteria{
-		Filters: []criteria.Filter{{Field: "subscription_id", Operator: criteria.AnyOf, Value: []string{firstScope, secondScope}}},
+		Filters: []criteria.Filter{{Field: "subscription_id", Operator: criteria.AnyOf, Value: []string{firstSubscription, secondSubscription}}},
 		Page:    &criteria.PageRequest{Limit: 1},
 	}
 	rows, err := clientRepo.Matching(ctx, filter)
@@ -78,8 +78,10 @@ func TestIntegrationClientTotalsAndPagination(t *testing.T) {
 	firstID, err := ids.NewClientIdFromString(first)
 	require.NoError(t, err)
 	require.NoError(t, clientRepo.SoftDelete(ctx, firstID))
-	require.NoError(t, deleted.Handle(ctx, backoffice.NewClientDeleted(first, firstScope)))
-	require.NoError(t, created.Handle(ctx, backoffice.NewClientCreated(first, "Same", firstScope)))
-	checkTotal(0, firstScope)
-	checkTotal(1, firstScope, secondScope)
+	firstDeleted := backoffice.NewClientDeleted(first, firstSubscription)
+	require.NoError(t, deleted.Handle(ctx, firstDeleted))
+	require.NoError(t, deleted.Handle(ctx, firstDeleted))
+	require.NoError(t, created.Handle(ctx, firstCreated))
+	checkTotal(0, firstSubscription)
+	checkTotal(1, firstSubscription, secondSubscription)
 }

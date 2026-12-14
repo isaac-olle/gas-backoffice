@@ -16,5 +16,5 @@ func NewDecrementProtectedResourceTotalsOnProtectedResourceDeleted(totals protec
 }
 
 func (h *DecrementProtectedResourceTotalsOnProtectedResourceDeleted) Handle(ctx context.Context, e backoffice.ProtectedResourceDeleted) error {
-	return h.totals.Sync(ctx, e.Id(), e.AggregateID())
+	return h.totals.Sync(ctx, e.AggregateID())
 }

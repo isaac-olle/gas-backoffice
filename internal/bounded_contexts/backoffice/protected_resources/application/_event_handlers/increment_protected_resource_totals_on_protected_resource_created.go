@@ -16,5 +16,5 @@ func NewIncrementProtectedResourceTotalsOnProtectedResourceCreated(totals protec
 }
 
 func (h *IncrementProtectedResourceTotalsOnProtectedResourceCreated) Handle(ctx context.Context, e backoffice.ProtectedResourceCreated) error {
-	return h.totals.Sync(ctx, e.Id(), e.AggregateID())
+	return h.totals.Sync(ctx, e.AggregateID())
 }

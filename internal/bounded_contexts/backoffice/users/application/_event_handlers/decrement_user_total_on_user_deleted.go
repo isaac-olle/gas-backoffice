@@ -16,5 +16,5 @@ func NewDecrementUserTotalOnUserDeleted(totals users.TotalsRepository) *Decremen
 }
 
 func (h *DecrementUserTotalOnUserDeleted) Handle(ctx context.Context, e backoffice.UserDeleted) error {
-	return h.totals.Sync(ctx, e.Id(), e.AggregateID())
+	return h.totals.Sync(ctx, e.AggregateID())
 }

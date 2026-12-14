@@ -16,5 +16,5 @@ func NewDecrementClientTotalsOnClientDeleted(totals clients.TotalsRepository) *D
 }
 
 func (h *DecrementClientTotalsOnClientDeleted) Handle(ctx context.Context, e backoffice.ClientDeleted) error {
-	return h.totals.Sync(ctx, e.Id(), e.AggregateID())
+	return h.totals.Sync(ctx, e.AggregateID())
 }

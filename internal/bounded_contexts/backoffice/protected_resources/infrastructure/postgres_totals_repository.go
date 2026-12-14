@@ -14,14 +14,14 @@ func NewPostgresTotalsRepository(store *pg.TotalsStore) *PostgresTotalsRepositor
 	return &PostgresTotalsRepository{store: store}
 }
 
-func (r *PostgresTotalsRepository) Sync(ctx context.Context, eventID, aggregateID string) error {
-	return r.store.SyncMember(ctx, "protected_resources", eventID, aggregateID)
+func (r *PostgresTotalsRepository) Sync(ctx context.Context, aggregateID string) error {
+	return r.store.SyncMember(ctx, "protected_resources", aggregateID)
 }
 
 func (r *PostgresTotalsRepository) Global(ctx context.Context) (int64, error) {
 	return r.store.Global(ctx, "protected_resources")
 }
 
-func (r *PostgresTotalsRepository) Scoped(ctx context.Context, subscriptionIDs []string) (int64, error) {
-	return r.store.Scoped(ctx, "protected_resources", "subscription", subscriptionIDs)
+func (r *PostgresTotalsRepository) BySubscriptions(ctx context.Context, subscriptionIDs []string) (int64, error) {
+	return r.store.ByGroups(ctx, "protected_resources", "subscription", subscriptionIDs)
 }

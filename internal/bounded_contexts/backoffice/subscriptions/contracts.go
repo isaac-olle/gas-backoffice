@@ -17,7 +17,7 @@ type ListRepository interface {
 }
 
 type TotalsRepository interface {
-	Sync(ctx context.Context, eventID, aggregateID string) error
+	Sync(ctx context.Context, aggregateID string) error
 	Global(ctx context.Context) (int64, error)
 }
 

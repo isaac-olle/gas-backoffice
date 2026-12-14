@@ -16,5 +16,5 @@ func NewIncrementClientTotalsOnClientCreated(totals clients.TotalsRepository) *I
 }
 
 func (h *IncrementClientTotalsOnClientCreated) Handle(ctx context.Context, e backoffice.ClientCreated) error {
-	return h.totals.Sync(ctx, e.Id(), e.AggregateID())
+	return h.totals.Sync(ctx, e.AggregateID())
 }

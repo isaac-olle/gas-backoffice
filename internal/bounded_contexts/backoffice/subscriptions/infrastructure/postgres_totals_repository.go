@@ -14,8 +14,8 @@ func NewPostgresTotalsRepository(store *pg.TotalsStore) *PostgresTotalsRepositor
 	return &PostgresTotalsRepository{store: store}
 }
 
-func (r *PostgresTotalsRepository) Sync(ctx context.Context, eventID, aggregateID string) error {
-	return r.store.SyncMember(ctx, "subscriptions", eventID, aggregateID)
+func (r *PostgresTotalsRepository) Sync(ctx context.Context, aggregateID string) error {
+	return r.store.SyncMember(ctx, "subscriptions", aggregateID)
 }
 
 func (r *PostgresTotalsRepository) Global(ctx context.Context) (int64, error) {

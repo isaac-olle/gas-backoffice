@@ -15,10 +15,10 @@ func NewPostgresTotalsRepository(store *pg.TotalsStore) *PostgresTotalsRepositor
 	return &PostgresTotalsRepository{store: store}
 }
 
-func (r *PostgresTotalsRepository) Sync(ctx context.Context, eventID, aggregateID string) error {
-	return r.store.SyncMember(ctx, "users", eventID, aggregateID)
+func (r *PostgresTotalsRepository) Sync(ctx context.Context, aggregateID string) error {
+	return r.store.SyncMember(ctx, "users", aggregateID)
 }
 
 func (r *PostgresTotalsRepository) ByAuthor(ctx context.Context, authorID ids.UserId) (int64, error) {
-	return r.store.Scoped(ctx, "users", "author", []string{authorID.String()})
+	return r.store.ByGroups(ctx, "users", "author", []string{authorID.String()})
 }

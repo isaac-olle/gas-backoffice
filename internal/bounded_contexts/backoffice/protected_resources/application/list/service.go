@@ -41,7 +41,7 @@ func (s *Service) List(ctx context.Context, qry *Query) (any, error) {
 	if allowAll {
 		total, err = s.totals.Global(ctx)
 	} else {
-		total, err = s.totals.Scoped(ctx, allowed)
+		total, err = s.totals.BySubscriptions(ctx, allowed)
 	}
 	if err != nil {
 		return nil, app_errors.InternalError(protected_resources.ErrProtectedResourcesNotListed).WithCause(err, false)
