@@ -2,15 +2,19 @@ package list
 
 import (
 	"context"
+
 	"github.com/isaac-olle/gas-backoffice/internal/shared/buses/query"
+	"github.com/isaac-olle/gas-backoffice/internal/shared/domain/criteria"
 )
 
 const QueryType query.Type = "query.backoffice.event_log.list"
 
-type Query struct{}
+type Query struct {
+	page criteria.PageRequest
+}
 
-func NewQuery() *Query {
-	return &Query{}
+func NewQuery(page criteria.PageRequest) *Query {
+	return &Query{page: page}
 }
 
 func (q *Query) Type() query.Type { return QueryType }

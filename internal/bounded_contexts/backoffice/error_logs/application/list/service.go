@@ -7,20 +7,17 @@ import (
 	"github.com/isaac-olle/gas-backoffice/internal/shared/app_errors"
 )
 
-// Limit caps how many of the most recent errors are returned.
-const Limit = 100
-
 // Service lists the most recent errors persisted by the error manager.
 type Service struct {
-	repository error_logs.Repository
+	repository error_logs.ListRepository
 }
 
-func NewService(repository error_logs.Repository) *Service {
+func NewService(repository error_logs.ListRepository) *Service {
 	return &Service{repository: repository}
 }
 
-func (s *Service) List(ctx context.Context, _ *Query) (any, error) {
-	result, err := s.repository.Latest(ctx, Limit)
+func (s *Service) List(ctx context.Context, q *Query) (any, error) {
+	result, err := s.repository.Page(ctx, q.page)
 	if err != nil {
 		return nil, app_errors.InternalError(error_logs.ErrErrorLogsNotListed).WithCause(err, false)
 	}

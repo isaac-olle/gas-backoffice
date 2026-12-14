@@ -13,3 +13,4 @@
 - [ADR-011 — Limit backoffice sessions to eight hours](0011-limit-backoffice-session-lifetime.md) · Accepted
 - [ADR-012 — Store backoffice sessions and active tokens in Valkey](0012-store-backoffice-sessions-in-valkey.md) · Superseded by ADR-013
 - [ADR-013 — Store backoffice sessions in PostgreSQL](0013-store-backoffice-sessions-in-postgresql.md) · Accepted
+- [ADR-014 — Project totals for backoffice lists](0014-project-totals-for-backoffice-lists.md) · Accepted

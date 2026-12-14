@@ -6,6 +6,7 @@ import (
 	"fmt"
 
 	"github.com/isaac-olle/gas-backoffice/internal/bounded_contexts/backoffice/error_logs"
+	"github.com/isaac-olle/gas-backoffice/internal/shared/domain/criteria"
 	"github.com/isaac-olle/gas-backoffice/internal/shared/persistance/infrastructure"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -13,11 +14,13 @@ import (
 
 type PostgresErrorLogRepository struct {
 	postgres *infrastructure.PostgresRepository[error_logs.ErrorLog]
+	totals   *infrastructure.TotalsStore
 }
 
-func NewPostgresErrorLogRepository(db *pgxpool.Pool) *PostgresErrorLogRepository {
+func NewPostgresErrorLogRepository(db *pgxpool.Pool, totals *infrastructure.TotalsStore) *PostgresErrorLogRepository {
 	return &PostgresErrorLogRepository{
 		postgres: infrastructure.NewPostgresRepository[error_logs.ErrorLog](db),
+		totals:   totals,
 	}
 }
 
@@ -44,13 +47,19 @@ func (r *PostgresErrorLogRepository) Save(ctx context.Context, errorLog error_lo
 	)
 }
 
-func (r *PostgresErrorLogRepository) Latest(ctx context.Context, limit int) ([]error_logs.ErrorLog, error) {
-	query := `SELECT error_id, type, code, description, details, cause, stack_trace, request_id, occurred_at,
-		COALESCE(author_id, ''), COALESCE(author_role, '')
-		FROM public.errors
-		ORDER BY occurred_at DESC NULLS LAST
-		LIMIT $1`
-	return r.postgres.FindMany(ctx, query, r.fromRow, limit)
+func (r *PostgresErrorLogRepository) Page(ctx context.Context, page criteria.PageRequest) (criteria.Page[error_logs.ErrorLog], error) {
+	var result criteria.Page[error_logs.ErrorLog]
+	query, args, err := infrastructure.AppendLogPage(`SELECT error_id, type, code, description, details, cause, stack_trace, request_id, occurred_at,
+		COALESCE(author_id, ''), COALESCE(author_role, '') FROM public.errors WHERE TRUE`, "error_id", page)
+	if err != nil {
+		return result, err
+	}
+	result.Items, err = r.postgres.FindMany(ctx, query, r.fromRow, args...)
+	if err != nil {
+		return result, err
+	}
+	result.Total, err = r.totals.Global(ctx, "errors")
+	return result, err
 }
 
 func (r *PostgresErrorLogRepository) fromRow(row pgx.Row) (error_logs.ErrorLog, error) {

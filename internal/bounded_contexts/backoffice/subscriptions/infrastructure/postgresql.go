@@ -6,6 +6,7 @@ import (
 	"fmt"
 
 	"github.com/isaac-olle/gas-backoffice/internal/bounded_contexts/backoffice/subscriptions"
+	"github.com/isaac-olle/gas-backoffice/internal/shared/domain/criteria"
 	"github.com/isaac-olle/gas-backoffice/internal/shared/domain/vo"
 	"github.com/isaac-olle/gas-backoffice/internal/shared/domain/vo/ids"
 	"github.com/isaac-olle/gas-backoffice/internal/shared/persistance"
@@ -97,41 +98,36 @@ func (r *PostgresRepository) SoftDelete(ctx context.Context, subscription *subsc
 	return nil
 }
 
-func (r *PostgresRepository) List(ctx context.Context, subscriptionIds []ids.SubscriptionId, all bool) ([]subscriptions.Summary, error) {
-	if !all && len(subscriptionIds) == 0 {
-		return []subscriptions.Summary{}, nil
+func (r *PostgresRepository) Page(ctx context.Context, subscriptionIDs []ids.SubscriptionId, all bool, page criteria.PageRequest) (criteria.Page[subscriptions.Summary], error) {
+	var result criteria.Page[subscriptions.Summary]
+	if !all && len(subscriptionIDs) == 0 {
+		return result, nil
 	}
-
-	query := `SELECT id, name, is_system FROM backoffice.subscriptions WHERE deleted_at IS NULL`
-	args := make([]any, 0, 1)
+	where := " FROM backoffice.subscriptions WHERE deleted_at IS NULL"
+	var args []any
 	if !all {
-		rawIds := make([]string, 0, len(subscriptionIds))
-		for _, id := range subscriptionIds {
-			rawIds = append(rawIds, id.String())
+		rawIDs := make([]string, 0, len(subscriptionIDs))
+		for _, id := range subscriptionIDs {
+			rawIDs = append(rawIDs, id.String())
 		}
-		query += ` AND id = ANY($1)`
-		args = append(args, rawIds)
+		where += " AND id = ANY($1)"
+		args = append(args, rawIDs)
+		if err := r.postgres.QueryRow(ctx, "SELECT COUNT(*)"+where, args...).Scan(&result.Total); err != nil {
+			return result, fmt.Errorf("count authorized subscriptions: %w", err)
+		}
 	}
-	query += ` ORDER BY name, id`
-
-	rows, err := r.postgres.Query(ctx, query, args...)
+	sql, args := pginfra.AppendNamePage("SELECT id, name, is_system"+where, args, &page)
+	rows, err := r.postgres.Query(ctx, sql, args...)
 	if err != nil {
-		return nil, fmt.Errorf("list subscriptions: %w", err)
+		return result, fmt.Errorf("list subscriptions: %w", err)
 	}
-	defer rows.Close()
-
-	result := make([]subscriptions.Summary, 0)
-	for rows.Next() {
+	items, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (subscriptions.Summary, error) {
 		var item subscriptions.Summary
-		if err = rows.Scan(&item.Id, &item.Name, &item.IsSystem); err != nil {
-			return nil, fmt.Errorf("scan subscription summary: %w", err)
-		}
-		result = append(result, item)
-	}
-	if err = rows.Err(); err != nil {
-		return nil, fmt.Errorf("iterate subscriptions: %w", err)
-	}
-	return result, nil
+		err := row.Scan(&item.Id, &item.Name, &item.IsSystem)
+		return item, err
+	})
+	result.Items = items
+	return result, err
 }
 
 var _ subscriptions.Repository = (*PostgresRepository)(nil)

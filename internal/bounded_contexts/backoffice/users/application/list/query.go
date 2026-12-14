@@ -2,18 +2,21 @@ package list
 
 import (
 	"context"
+
 	"github.com/isaac-olle/gas-backoffice/internal/shared/buses/query"
+	"github.com/isaac-olle/gas-backoffice/internal/shared/domain/criteria"
 	"github.com/isaac-olle/gas-backoffice/internal/shared/domain/vo/ids"
 )
 
 const QueryType query.Type = "query.backoffice.user.list"
 
 type Query struct {
+	page    criteria.PageRequest
 	adminId ids.UserId
 }
 
-func NewQuery(adminId ids.UserId) *Query {
-	return &Query{adminId: adminId}
+func NewQuery(adminId ids.UserId, page criteria.PageRequest) *Query {
+	return &Query{page: page, adminId: adminId}
 }
 
 func (q *Query) Type() query.Type { return QueryType }

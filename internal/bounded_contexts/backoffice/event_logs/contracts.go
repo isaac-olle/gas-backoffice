@@ -1,7 +1,11 @@
 package event_logs
 
-import "context"
+import (
+	"context"
 
-type Repository interface {
-	Latest(context.Context, int) ([]EventLog, error)
+	"github.com/isaac-olle/gas-backoffice/internal/shared/domain/criteria"
+)
+
+type ListRepository interface {
+	Page(context.Context, criteria.PageRequest) (criteria.Page[EventLog], error)
 }

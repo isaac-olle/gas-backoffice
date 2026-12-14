@@ -6,8 +6,10 @@ import (
 	"github.com/gin-gonic/gin"
 	"github.com/isaac-olle/gas-backoffice/internal/bounded_contexts/backoffice/clients"
 	clientList "github.com/isaac-olle/gas-backoffice/internal/bounded_contexts/backoffice/clients/application/list"
+	"github.com/isaac-olle/gas-backoffice/internal/server/handlers/helpers"
 	"github.com/isaac-olle/gas-backoffice/internal/shared/app_errors"
 	"github.com/isaac-olle/gas-backoffice/internal/shared/buses/query"
+	"github.com/isaac-olle/gas-backoffice/internal/shared/domain/criteria"
 	"github.com/isaac-olle/gas-backoffice/internal/shared/domain/vo"
 )
 
@@ -24,16 +26,20 @@ func (h *ListClientsHandler) Execute(c *gin.Context) (any, error) {
 	if !ok {
 		return nil, app_errors.UnauthorizedError("MISSING_AUTHOR")
 	}
-	result, err := query.DispatchTyped[[]*clients.Client](c.Request.Context(), h.queryBus,
-		clientList.NewQuery(author))
+	page, scope, err := helpers.ParseListPage(c, "clients")
 	if err != nil {
 		return nil, err
 	}
-	primitives := make([]clients.ClientPrimitives, 0, len(result))
-	for _, item := range result {
-		primitives = append(primitives, item.ToPrimitives())
+	result, err := query.DispatchTyped[criteria.Page[*clients.Client]](c.Request.Context(), h.queryBus,
+		clientList.NewQuery(author, page))
+	if err != nil {
+		return nil, err
 	}
-	return primitives, nil
+	return helpers.MakeListPage(result, page, scope, func(row *clients.Client) clients.ClientPrimitives {
+		return row.ToPrimitives()
+	}, func(row clients.ClientPrimitives) criteria.PageKey {
+		return criteria.PageKey{Value: row.Name, ID: row.Id}
+	})
 }
 
 func (h *ListClientsHandler) Success(c *gin.Context, result any) error {

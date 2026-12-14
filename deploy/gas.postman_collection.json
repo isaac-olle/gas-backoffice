@@ -113,7 +113,7 @@
               }
             ],
             "url": {
-              "raw": "{{base_url}}/v1/backoffice/errors",
+              "raw": "{{base_url}}/v1/backoffice/errors?limit=50",
               "host": [
                 "{{base_url}}"
               ],
@@ -121,8 +121,22 @@
                 "v1",
                 "backoffice",
                 "errors"
+              ],
+              "query": [
+                {
+                  "key": "limit",
+                  "value": "50",
+                  "description": "Page size from 1 to 100."
+                },
+                {
+                  "key": "cursor",
+                  "value": "",
+                  "description": "Enable and paste pagination.next_cursor to load the next page.",
+                  "disabled": true
+                }
               ]
-            }
+            },
+            "description": "Returns items and pagination metadata. The total counts visible records across all pages."
           },
           "response": [],
           "event": [
@@ -131,7 +145,68 @@
               "script": {
                 "type": "text/javascript",
                 "exec": [
-                  "pm.test(\"Status 200\", () => pm.response.to.have.status(200));"
+                  "pm.test(\"Returns a cursor page\", () => {",
+                  "  pm.response.to.have.status(200);",
+                  "  const { items, pagination } = pm.response.json();",
+                  "  pm.expect(items).to.be.an(\"array\");",
+                  "  pm.expect(pagination.total).to.be.a(\"number\");",
+                  "  pm.expect(pagination.has_more).to.equal(pagination.next_cursor !== null);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "List Events",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{access_token}}"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/v1/backoffice/events?limit=50",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "v1",
+                "backoffice",
+                "events"
+              ],
+              "query": [
+                {
+                  "key": "limit",
+                  "value": "50",
+                  "description": "Page size from 1 to 100."
+                },
+                {
+                  "key": "cursor",
+                  "value": "",
+                  "description": "Enable and paste pagination.next_cursor to load the next page.",
+                  "disabled": true
+                }
+              ]
+            },
+            "description": "Returns items and pagination metadata. The total counts visible records across all pages."
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Returns a cursor page\", () => {",
+                  "  pm.response.to.have.status(200);",
+                  "  const { items, pagination } = pm.response.json();",
+                  "  pm.expect(items).to.be.an(\"array\");",
+                  "  pm.expect(pagination.total).to.be.a(\"number\");",
+                  "  pm.expect(pagination.has_more).to.equal(pagination.next_cursor !== null);",
+                  "});"
                 ]
               }
             }
@@ -1472,7 +1547,7 @@
                   }
                 ],
                 "url": {
-                  "raw": "{{base_url}}/v1/backoffice/users",
+                  "raw": "{{base_url}}/v1/backoffice/users?limit=50",
                   "host": [
                     "{{base_url}}"
                   ],
@@ -1480,8 +1555,22 @@
                     "v1",
                     "backoffice",
                     "users"
+                  ],
+                  "query": [
+                    {
+                      "key": "limit",
+                      "value": "50",
+                      "description": "Page size from 1 to 100."
+                    },
+                    {
+                      "key": "cursor",
+                      "value": "",
+                      "description": "Enable and paste pagination.next_cursor to load the next page.",
+                      "disabled": true
+                    }
                   ]
-                }
+                },
+                "description": "Returns items and pagination metadata. The total counts visible records across all pages."
               },
               "response": [],
               "event": [
@@ -1490,7 +1579,13 @@
                   "script": {
                     "type": "text/javascript",
                     "exec": [
-                      "pm.test(\"Status 200\", () => pm.response.to.have.status(200));"
+                      "pm.test(\"Returns a cursor page\", () => {",
+                      "  pm.response.to.have.status(200);",
+                      "  const { items, pagination } = pm.response.json();",
+                      "  pm.expect(items).to.be.an(\"array\");",
+                      "  pm.expect(pagination.total).to.be.a(\"number\");",
+                      "  pm.expect(pagination.has_more).to.equal(pagination.next_cursor !== null);",
+                      "});"
                     ]
                   }
                 }
@@ -1735,17 +1830,30 @@
                   }
                 ],
                 "url": {
-                  "raw": "{{base_url}}/v1/backoffice/users/protected-resources",
+                  "raw": "{{base_url}}/v1/backoffice/protected-resources?limit=50",
                   "host": [
                     "{{base_url}}"
                   ],
                   "path": [
                     "v1",
                     "backoffice",
-                    "users",
                     "protected-resources"
+                  ],
+                  "query": [
+                    {
+                      "key": "limit",
+                      "value": "50",
+                      "description": "Page size from 1 to 100."
+                    },
+                    {
+                      "key": "cursor",
+                      "value": "",
+                      "description": "Enable and paste pagination.next_cursor to load the next page.",
+                      "disabled": true
+                    }
                   ]
-                }
+                },
+                "description": "Returns items and pagination metadata. The total counts visible records across all pages."
               },
               "response": [],
               "event": [
@@ -1754,7 +1862,13 @@
                   "script": {
                     "type": "text/javascript",
                     "exec": [
-                      "pm.test(\"Status 200\", () => pm.response.to.have.status(200));"
+                      "pm.test(\"Returns a cursor page\", () => {",
+                      "  pm.response.to.have.status(200);",
+                      "  const { items, pagination } = pm.response.json();",
+                      "  pm.expect(items).to.be.an(\"array\");",
+                      "  pm.expect(pagination.total).to.be.a(\"number\");",
+                      "  pm.expect(pagination.has_more).to.equal(pagination.next_cursor !== null);",
+                      "});"
                     ]
                   }
                 }
@@ -2284,17 +2398,30 @@
                   }
                 ],
                 "url": {
-                  "raw": "{{base_url}}/v1/backoffice/users/clients",
+                  "raw": "{{base_url}}/v1/backoffice/clients?limit=50",
                   "host": [
                     "{{base_url}}"
                   ],
                   "path": [
                     "v1",
                     "backoffice",
-                    "users",
                     "clients"
+                  ],
+                  "query": [
+                    {
+                      "key": "limit",
+                      "value": "50",
+                      "description": "Page size from 1 to 100."
+                    },
+                    {
+                      "key": "cursor",
+                      "value": "",
+                      "description": "Enable and paste pagination.next_cursor to load the next page.",
+                      "disabled": true
+                    }
                   ]
-                }
+                },
+                "description": "Returns items and pagination metadata. The total counts visible records across all pages."
               },
               "response": [],
               "event": [
@@ -2303,7 +2430,13 @@
                   "script": {
                     "type": "text/javascript",
                     "exec": [
-                      "pm.test(\"Status 200\", () => pm.response.to.have.status(200));"
+                      "pm.test(\"Returns a cursor page\", () => {",
+                      "  pm.response.to.have.status(200);",
+                      "  const { items, pagination } = pm.response.json();",
+                      "  pm.expect(items).to.be.an(\"array\");",
+                      "  pm.expect(pagination.total).to.be.a(\"number\");",
+                      "  pm.expect(pagination.has_more).to.equal(pagination.next_cursor !== null);",
+                      "});"
                     ]
                   }
                 }
@@ -2771,6 +2904,61 @@
                   }
                 }
               ]
+            }
+          ]
+        },
+        {
+          "name": "List Subscriptions",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{access_token}}"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/v1/backoffice/subscriptions?limit=50",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "v1",
+                "backoffice",
+                "subscriptions"
+              ],
+              "query": [
+                {
+                  "key": "limit",
+                  "value": "50",
+                  "description": "Page size from 1 to 100."
+                },
+                {
+                  "key": "cursor",
+                  "value": "",
+                  "description": "Enable and paste pagination.next_cursor to load the next page.",
+                  "disabled": true
+                }
+              ]
+            },
+            "description": "Returns items and pagination metadata. The total counts visible records across all pages."
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Returns a cursor page\", () => {",
+                  "  pm.response.to.have.status(200);",
+                  "  const { items, pagination } = pm.response.json();",
+                  "  pm.expect(items).to.be.an(\"array\");",
+                  "  pm.expect(pagination.total).to.be.a(\"number\");",
+                  "  pm.expect(pagination.has_more).to.equal(pagination.next_cursor !== null);",
+                  "});"
+                ]
+              }
             }
           ]
         }

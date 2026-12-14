@@ -8,6 +8,7 @@ import (
 
 type Criteria struct {
 	Filters []Filter
+	Page    *PageRequest
 }
 
 type Filter struct {

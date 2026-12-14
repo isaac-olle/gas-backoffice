@@ -5,12 +5,13 @@ import (
 	"net/http"
 	"testing"
 
-	"github.com/stretchr/testify/assert"
-	"github.com/stretchr/testify/require"
-
 	errorLogAggregate "github.com/isaac-olle/gas-backoffice/internal/bounded_contexts/backoffice/error_logs"
 	"github.com/isaac-olle/gas-backoffice/internal/server/handlers/error_logs"
 	"github.com/isaac-olle/gas-backoffice/internal/server/handlers/handlerstest"
+	"github.com/isaac-olle/gas-backoffice/internal/server/handlers/helpers"
+	"github.com/isaac-olle/gas-backoffice/internal/shared/domain/criteria"
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 )
 
 func TestListErrorLogsHandler(t *testing.T) {
@@ -36,7 +37,7 @@ func TestListErrorLogsHandler(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
-			h := error_logs.NewListErrorLogsHandler(handlerstest.NewQueryBus(tt.busLogs, tt.busErr))
+			h := error_logs.NewListErrorLogsHandler(handlerstest.NewQueryBus(criteria.Page[errorLogAggregate.ErrorLog]{Items: tt.busLogs, Total: 3}, tt.busErr))
 			_, c := handlerstest.NewCtx(http.MethodGet, nil)
 			result, err := h.Execute(c)
 
@@ -45,7 +46,10 @@ func TestListErrorLogsHandler(t *testing.T) {
 				return
 			}
 			require.NoError(t, err)
-			assert.Equal(t, tt.busLogs, result)
+			page, ok := result.(helpers.ListPage[errorLogAggregate.ErrorLog])
+			require.True(t, ok)
+			assert.Equal(t, tt.busLogs, page.Items)
+			assert.EqualValues(t, 3, page.Pagination.Total)
 			require.NoError(t, h.Success(c, result))
 			assert.Equal(t, http.StatusOK, c.Writer.Status())
 		})

@@ -10,19 +10,25 @@ import (
 
 // Service lists general users created by the caller.
 type Service struct {
+	totals     users.TotalsRepository
 	repository users.Repository
 }
 
-func NewService(repository users.Repository) *Service {
-	return &Service{repository: repository}
+func NewService(repository users.Repository, totals users.TotalsRepository) *Service {
+	return &Service{totals: totals, repository: repository}
 }
 
 func (s *Service) List(ctx context.Context, qry *Query) (any, error) {
 	result, err := s.repository.Matching(ctx, criteria.Criteria{
+		Page:    &qry.page,
 		Filters: []criteria.Filter{{Field: "author_id", Operator: criteria.Equals, Value: qry.adminId.String()}},
 	})
 	if err != nil {
 		return nil, app_errors.InternalError(users.ErrUsersNotListed).WithCause(err, false)
 	}
-	return result, nil
+	total, err := s.totals.ByAuthor(ctx, qry.adminId)
+	if err != nil {
+		return nil, app_errors.InternalError(users.ErrUsersNotListed).WithCause(err, false)
+	}
+	return criteria.Page[*users.User]{Items: result, Total: total}, nil
 }

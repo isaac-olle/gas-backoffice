@@ -18,6 +18,18 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
+type totalsStub struct {
+	protected_resources.TotalsRepository
+	subscriptionIDs []string
+}
+
+func (r *totalsStub) Global(context.Context) (int64, error) { return 11, nil }
+
+func (r *totalsStub) Scoped(_ context.Context, ids []string) (int64, error) {
+	r.subscriptionIDs = ids
+	return 7, nil
+}
+
 func TestList(t *testing.T) {
 	t.Parallel()
 
@@ -67,11 +79,14 @@ func TestList(t *testing.T) {
 			t.Parallel()
 			repo := prmocks.NewMockRepository(t)
 			expected := []*protected_resources.ProtectedResource{}
+			page := criteria.PageRequest{Limit: 25}
+			totals := &totalsStub{}
 			if tc.wantFilter != nil {
+				tc.wantFilter.Page = &page
 				repo.EXPECT().Matching(mock.Anything, *tc.wantFilter).Return(expected, tc.repoErr)
 			}
 
-			result, err := list.NewService(repo, sharedDomainServices.NewSubscriptionAuthorizer()).List(context.Background(), list.NewQuery(tc.author))
+			result, err := list.NewService(repo, sharedDomainServices.NewSubscriptionAuthorizer(), totals).List(context.Background(), list.NewQuery(tc.author, page))
 
 			if tc.wantCode != "" {
 				if appErr, ok := err.(*app_errors.AppError); ok {
@@ -82,7 +97,12 @@ func TestList(t *testing.T) {
 				return
 			}
 			require.NoError(t, err)
-			assert.Equal(t, expected, result)
+			wantTotal := int64(11)
+			if len(tc.wantFilter.Filters) != 0 {
+				wantTotal = 7
+				assert.Equal(t, tc.wantFilter.Filters[0].Value, totals.subscriptionIDs)
+			}
+			assert.Equal(t, criteria.Page[*protected_resources.ProtectedResource]{Items: expected, Total: wantTotal}, result)
 		})
 	}
 }

@@ -12,6 +12,8 @@ import (
 	"github.com/isaac-olle/gas-backoffice/internal/bounded_contexts/backoffice/event_logs/infrastructure"
 	"github.com/isaac-olle/gas-backoffice/internal/shared/buses/event"
 	eventinfra "github.com/isaac-olle/gas-backoffice/internal/shared/buses/event/infrastructure"
+	"github.com/isaac-olle/gas-backoffice/internal/shared/domain/criteria"
+	pginfra "github.com/isaac-olle/gas-backoffice/internal/shared/persistance/infrastructure"
 	"github.com/isaac-olle/gas-backoffice/test/integrationtest"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -23,7 +25,7 @@ func TestIntegrationPostgresEventLogRepository(t *testing.T) {
 	pool := integrationtest.Postgres(t)
 	ctx := context.Background()
 	writer := eventinfra.NewPostgresAuditRepository(pool)
-	reader := infrastructure.NewPostgresEventLogRepository(pool)
+	reader := infrastructure.NewPostgresEventLogRepository(pool, pginfra.NewTotalsStore(pool))
 	author, role := "integration-author", "system_administrator"
 	older := event.AuditRecord{
 		EventID: uuid.NewString(), EventType: "integration.created", AggregateID: uuid.NewString(),
@@ -40,7 +42,8 @@ func TestIntegrationPostgresEventLogRepository(t *testing.T) {
 	})
 	require.NoError(t, writer.Save(ctx, older))
 	require.NoError(t, writer.Save(ctx, newer))
-	logs, err := reader.Latest(ctx, 2)
+	page, err := reader.Page(ctx, criteria.PageRequest{Limit: 1})
+	logs := page.Items
 	require.NoError(t, err)
 	require.Len(t, logs, 2)
 	assert.Equal(t, newer.EventID, logs[0].EventId)
@@ -61,8 +64,8 @@ func TestIntegrationPostgresEventLogRepository(t *testing.T) {
 	require.NoError(t, json.Unmarshal(body, &response))
 	assert.Equal(t, map[string]any{"component": "integration"}, response["payload"])
 	assert.Equal(t, older.EventID, response["event_id"])
-	empty, err := reader.Latest(ctx, 0)
+	next, err := reader.Page(ctx, criteria.PageRequest{Limit: 1, After: &criteria.PageKey{Value: logs[0].OccurredAt.Format(time.RFC3339Nano), ID: logs[0].EventId}})
 	require.NoError(t, err)
-	assert.NotNil(t, empty)
-	assert.Empty(t, empty)
+	require.NotEmpty(t, next.Items)
+	assert.Equal(t, older.EventID, next.Items[0].EventId)
 }

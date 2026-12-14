@@ -4,13 +4,13 @@ import (
 	"context"
 	"errors"
 	"fmt"
+
+	"github.com/isaac-olle/gas-backoffice/internal/bounded_contexts/backoffice/protected_resources"
 	"github.com/isaac-olle/gas-backoffice/internal/shared/domain/criteria"
 	"github.com/isaac-olle/gas-backoffice/internal/shared/domain/vo"
 	"github.com/isaac-olle/gas-backoffice/internal/shared/domain/vo/ids"
 	"github.com/isaac-olle/gas-backoffice/internal/shared/persistance"
 	"github.com/isaac-olle/gas-backoffice/internal/shared/persistance/infrastructure"
-
-	"github.com/isaac-olle/gas-backoffice/internal/bounded_contexts/backoffice/protected_resources"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
@@ -85,6 +85,7 @@ func (r *PostgresProtectedResourceRepository) Matching(ctx context.Context, c cr
 	if where != "" {
 		query += " AND " + where
 	}
+	query, args = infrastructure.AppendNamePage(query, args, c.Page)
 	return r.postgres.FindMany(ctx, query, r.fromRow, args...)
 }
 

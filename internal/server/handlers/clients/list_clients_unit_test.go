@@ -6,13 +6,14 @@ import (
 	"net/http"
 	"testing"
 
-	"github.com/stretchr/testify/assert"
-	"github.com/stretchr/testify/require"
-
 	aggregate "github.com/isaac-olle/gas-backoffice/internal/bounded_contexts/backoffice/clients"
 	"github.com/isaac-olle/gas-backoffice/internal/server/handlers/clients"
 	"github.com/isaac-olle/gas-backoffice/internal/server/handlers/handlerstest"
+	"github.com/isaac-olle/gas-backoffice/internal/server/handlers/helpers"
+	"github.com/isaac-olle/gas-backoffice/internal/shared/domain/criteria"
 	"github.com/isaac-olle/gas-backoffice/internal/shared/domain/vo"
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 )
 
 func TestListClientsHandler(t *testing.T) {
@@ -30,12 +31,13 @@ func TestListClientsHandler(t *testing.T) {
 	}{
 		{name: "missing author returns unauthorized", wantErr: true},
 		{name: "bus_error_returns_error", hasAuthor: true, busErr: errors.New("db"), wantErr: true},
-		{name: "empty_list_returns_200", hasAuthor: true, busResult: []*aggregate.Client{}, wantLen: 0},
-		{name: "success_returns_200", hasAuthor: true, busResult: []*aggregate.Client{item}, wantLen: 1},
+		{name: "empty_list_returns_200", hasAuthor: true, busResult: criteria.Page[*aggregate.Client]{}, wantLen: 0},
+		{name: "success_returns_200", hasAuthor: true, busResult: criteria.Page[*aggregate.Client]{Items: []*aggregate.Client{item}, Total: 9}, wantLen: 1},
 	}
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
 			bus := handlerstest.NewQueryBus(tt.busResult, tt.busErr)
 			h := clients.NewListClientsHandler(bus)
 
@@ -51,9 +53,11 @@ func TestListClientsHandler(t *testing.T) {
 				return
 			}
 			require.NoError(t, err)
-			primitives, ok := result.([]aggregate.ClientPrimitives)
+			primitives, ok := result.(helpers.ListPage[aggregate.ClientPrimitives])
 			require.True(t, ok)
-			assert.Len(t, primitives, tt.wantLen)
+			assert.Len(t, primitives.Items, tt.wantLen)
+			assert.NotNil(t, primitives.Items)
+			assert.Equal(t, tt.busResult.(criteria.Page[*aggregate.Client]).Total, primitives.Pagination.Total)
 			require.NoError(t, h.Success(c, result))
 			assert.Equal(t, http.StatusOK, c.Writer.Status())
 		})

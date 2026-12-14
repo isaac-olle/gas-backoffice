@@ -7,8 +7,10 @@ import (
 	"github.com/gin-gonic/gin"
 	"github.com/isaac-olle/gas-backoffice/internal/bounded_contexts/backoffice/users"
 	userList "github.com/isaac-olle/gas-backoffice/internal/bounded_contexts/backoffice/users/application/list"
+	"github.com/isaac-olle/gas-backoffice/internal/server/handlers/helpers"
 	"github.com/isaac-olle/gas-backoffice/internal/shared/app_errors"
 	"github.com/isaac-olle/gas-backoffice/internal/shared/buses/query"
+	"github.com/isaac-olle/gas-backoffice/internal/shared/domain/criteria"
 	"github.com/isaac-olle/gas-backoffice/internal/shared/domain/vo/ids"
 )
 
@@ -26,15 +28,20 @@ func (h *ListUsersHandler) Execute(c *gin.Context) (any, error) {
 	if !ok {
 		return nil, app_errors.InternalError("MISSING_USER_ID")
 	}
-	result, err := query.DispatchTyped[[]*users.User](c.Request.Context(), h.queryBus, userList.NewQuery(userId))
+	page, scope, err := helpers.ParseListPage(c, "users/"+userId.String())
 	if err != nil {
 		return nil, err
 	}
-	primitives := make([]users.UserPrimitives, 0, len(result))
-	for _, item := range result {
-		primitives = append(primitives, item.ToPrimitives())
+	result, err := query.DispatchTyped[criteria.Page[*users.User]](c.Request.Context(), h.queryBus,
+		userList.NewQuery(userId, page))
+	if err != nil {
+		return nil, err
 	}
-	return primitives, nil
+	return helpers.MakeListPage(result, page, scope, func(row *users.User) users.UserPrimitives {
+		return row.ToPrimitives()
+	}, func(row users.UserPrimitives) criteria.PageKey {
+		return criteria.PageKey{Value: row.Name, ID: row.Id}
+	})
 }
 
 func (h *ListUsersHandler) Success(c *gin.Context, result any) error {

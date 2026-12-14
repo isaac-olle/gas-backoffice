@@ -6,13 +6,14 @@ import (
 	"net/http"
 	"testing"
 
-	"github.com/stretchr/testify/assert"
-	"github.com/stretchr/testify/require"
-
 	aggregate "github.com/isaac-olle/gas-backoffice/internal/bounded_contexts/backoffice/users"
 	"github.com/isaac-olle/gas-backoffice/internal/server/handlers/handlerstest"
+	"github.com/isaac-olle/gas-backoffice/internal/server/handlers/helpers"
 	"github.com/isaac-olle/gas-backoffice/internal/server/handlers/users"
+	"github.com/isaac-olle/gas-backoffice/internal/shared/domain/criteria"
 	"github.com/isaac-olle/gas-backoffice/internal/shared/domain/vo/ids"
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 )
 
 func TestListUsersHandler(t *testing.T) {
@@ -30,12 +31,13 @@ func TestListUsersHandler(t *testing.T) {
 	}{
 		{name: "missing_user_id_returns_error", userIdFn: handlerstest.MissingUserIdExtractor(), wantErr: true},
 		{name: "bus_error_returns_error", userIdFn: handlerstest.ValidUserIdExtractor(), busErr: errors.New("db"), wantErr: true},
-		{name: "empty_list_returns_200", userIdFn: handlerstest.ValidUserIdExtractor(), busResult: []*aggregate.User{}, wantLen: 0},
-		{name: "success_returns_200", userIdFn: handlerstest.ValidUserIdExtractor(), busResult: []*aggregate.User{item}, wantLen: 1},
+		{name: "empty_list_returns_200", userIdFn: handlerstest.ValidUserIdExtractor(), busResult: criteria.Page[*aggregate.User]{}, wantLen: 0},
+		{name: "success_returns_200", userIdFn: handlerstest.ValidUserIdExtractor(), busResult: criteria.Page[*aggregate.User]{Items: []*aggregate.User{item}, Total: 9}, wantLen: 1},
 	}
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
 			bus := handlerstest.NewQueryBus(tt.busResult, tt.busErr)
 			h := users.NewListUsersHandler(bus, tt.userIdFn)
 
@@ -47,9 +49,11 @@ func TestListUsersHandler(t *testing.T) {
 				return
 			}
 			require.NoError(t, err)
-			primitives, ok := result.([]aggregate.UserPrimitives)
+			primitives, ok := result.(helpers.ListPage[aggregate.UserPrimitives])
 			require.True(t, ok)
-			assert.Len(t, primitives, tt.wantLen)
+			assert.Len(t, primitives.Items, tt.wantLen)
+			assert.NotNil(t, primitives.Items)
+			assert.Equal(t, tt.busResult.(criteria.Page[*aggregate.User]).Total, primitives.Pagination.Total)
 			require.NoError(t, h.Success(c, result))
 			assert.Equal(t, http.StatusOK, c.Writer.Status())
 		})

@@ -13,7 +13,9 @@ import (
 
 	backofficeSubscriptions "github.com/isaac-olle/gas-backoffice/internal/bounded_contexts/backoffice/subscriptions"
 	"github.com/isaac-olle/gas-backoffice/internal/server/handlers/handlerstest"
+	"github.com/isaac-olle/gas-backoffice/internal/server/handlers/helpers"
 	subscriptionHandlers "github.com/isaac-olle/gas-backoffice/internal/server/handlers/subscriptions"
+	"github.com/isaac-olle/gas-backoffice/internal/shared/domain/criteria"
 	"github.com/isaac-olle/gas-backoffice/internal/shared/domain/vo"
 	"github.com/isaac-olle/gas-backoffice/internal/shared/domain/vo/ids"
 )
@@ -90,7 +92,7 @@ func TestListHandler_Execute(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
-			queries := handlerstest.NewQueryBus([]backofficeSubscriptions.Summary{}, tt.queryErr)
+			queries := handlerstest.NewQueryBus(criteria.Page[backofficeSubscriptions.Summary]{Total: 4}, tt.queryErr)
 			author := func(_ context.Context) (*vo.UserAuthor, bool) {
 				if !tt.authorOK {
 					return nil, false
@@ -107,6 +109,9 @@ func TestListHandler_Execute(t *testing.T) {
 				return
 			}
 			require.NoError(t, err)
+			page, ok := result.(helpers.ListPage[backofficeSubscriptions.Summary])
+			require.True(t, ok)
+			require.EqualValues(t, 4, page.Pagination.Total)
 			require.NoError(t, h.Success(c, result))
 			assert.Equal(t, http.StatusOK, c.Writer.Status())
 		})

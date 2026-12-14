@@ -1,4 +1,4 @@
-package list
+package list_test
 
 import (
 	"context"
@@ -6,27 +6,33 @@ import (
 	"testing"
 
 	"github.com/isaac-olle/gas-backoffice/internal/bounded_contexts/backoffice/subscriptions"
+	"github.com/isaac-olle/gas-backoffice/internal/bounded_contexts/backoffice/subscriptions/application/list"
+	"github.com/isaac-olle/gas-backoffice/internal/shared/domain/criteria"
 	"github.com/isaac-olle/gas-backoffice/internal/shared/domain/vo/ids"
 	"github.com/stretchr/testify/require"
 )
 
 type listRepositoryStub struct {
-	result []subscriptions.Summary
-	err    error
-	gotIDs []ids.SubscriptionId
-	gotAll bool
+	subscriptions.TotalsRepository
+	globalRead bool
+	result     []subscriptions.Summary
+	err        error
+	gotIDs     []ids.SubscriptionId
+	gotAll     bool
 }
 
-func (r *listRepositoryStub) Save(context.Context, *subscriptions.Subscription) error { return nil }
-func (r *listRepositoryStub) SearchById(context.Context, ids.SubscriptionId) (*subscriptions.Subscription, error) {
-	return nil, nil
-}
-func (r *listRepositoryStub) List(_ context.Context, ids []ids.SubscriptionId, all bool) ([]subscriptions.Summary, error) {
+func (r *listRepositoryStub) Page(_ context.Context, ids []ids.SubscriptionId, all bool, _ criteria.PageRequest) (criteria.Page[subscriptions.Summary], error) {
 	r.gotIDs, r.gotAll = ids, all
-	return r.result, r.err
+	return criteria.Page[subscriptions.Summary]{Items: r.result, Total: int64(len(r.result))}, r.err
+}
+
+func (r *listRepositoryStub) Global(context.Context) (int64, error) {
+	r.globalRead = true
+	return 25, nil
 }
 
 func TestList(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name    string
 		all     bool
@@ -41,13 +47,19 @@ func TestList(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
 			repo := &listRepositoryStub{result: tt.result, err: tt.repoErr}
-			got, err := NewService(repo).List(context.Background(), NewQuery(tt.all, tt.ids))
+			got, err := list.NewService(repo, repo).List(context.Background(), list.NewQuery(tt.all, tt.ids, criteria.PageRequest{Limit: 50}))
 			require.Equal(t, tt.wantErr, err != nil)
 			if tt.wantErr {
 				return
 			}
-			require.Equal(t, tt.result, got)
+			wantTotal := int64(len(tt.result))
+			if tt.all {
+				wantTotal = 25
+			}
+			require.Equal(t, criteria.Page[subscriptions.Summary]{Items: tt.result, Total: wantTotal}, got)
+			require.Equal(t, tt.all, repo.globalRead)
 			require.Equal(t, tt.ids, repo.gotIDs)
 			require.Equal(t, tt.all, repo.gotAll)
 		})

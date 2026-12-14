@@ -2,37 +2,39 @@ package infrastructure
 
 import (
 	"context"
-	"fmt"
 
 	"github.com/isaac-olle/gas-backoffice/internal/bounded_contexts/backoffice/event_logs"
+	"github.com/isaac-olle/gas-backoffice/internal/shared/domain/criteria"
+	"github.com/isaac-olle/gas-backoffice/internal/shared/persistance/infrastructure"
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
-type PostgresEventLogRepository struct{ pool *pgxpool.Pool }
-
-func NewPostgresEventLogRepository(pool *pgxpool.Pool) *PostgresEventLogRepository {
-	return &PostgresEventLogRepository{pool: pool}
+type PostgresEventLogRepository struct {
+	postgres *infrastructure.PostgresRepository[event_logs.EventLog]
+	totals   *infrastructure.TotalsStore
 }
 
-func (r *PostgresEventLogRepository) Latest(ctx context.Context, limit int) ([]event_logs.EventLog, error) {
-	rows, err := r.pool.Query(ctx, `SELECT event_id::text, event_type, aggregate_id, aggregate_type,
-		author_id, author_role, payload, occurred_at, recorded_at
-		FROM events.audit_events ORDER BY occurred_at DESC, event_id DESC LIMIT $1`, limit)
+func NewPostgresEventLogRepository(pool *pgxpool.Pool, totals *infrastructure.TotalsStore) *PostgresEventLogRepository {
+	return &PostgresEventLogRepository{postgres: infrastructure.NewPostgresRepository[event_logs.EventLog](pool), totals: totals}
+}
+
+func (r *PostgresEventLogRepository) Page(ctx context.Context, page criteria.PageRequest) (criteria.Page[event_logs.EventLog], error) {
+	var result criteria.Page[event_logs.EventLog]
+	query, args, err := infrastructure.AppendLogPage(`SELECT event_id::text AS event_id_text, event_type, aggregate_id, aggregate_type,
+		author_id, author_role, payload, occurred_at, recorded_at FROM events.audit_events WHERE TRUE`, "event_id", page)
 	if err != nil {
-		return nil, fmt.Errorf("query event logs: %w", err)
+		return result, err
 	}
-	defer rows.Close()
-	result := make([]event_logs.EventLog, 0)
-	for rows.Next() {
+	result.Items, err = r.postgres.FindMany(ctx, query, func(row pgx.Row) (event_logs.EventLog, error) {
 		var record event_logs.EventLog
-		if err := rows.Scan(&record.EventId, &record.EventType, &record.AggregateId, &record.AggregateType,
-			&record.AuthorId, &record.AuthorRole, &record.Payload, &record.OccurredAt, &record.RecordedAt); err != nil {
-			return nil, fmt.Errorf("scan event log: %w", err)
-		}
-		result = append(result, record)
+		err := row.Scan(&record.EventId, &record.EventType, &record.AggregateId, &record.AggregateType,
+			&record.AuthorId, &record.AuthorRole, &record.Payload, &record.OccurredAt, &record.RecordedAt)
+		return record, err
+	}, args...)
+	if err != nil {
+		return result, err
 	}
-	if err := rows.Err(); err != nil {
-		return nil, fmt.Errorf("read event logs: %w", err)
-	}
-	return result, nil
+	result.Total, err = r.totals.Global(ctx, "audit_events")
+	return result, err
 }

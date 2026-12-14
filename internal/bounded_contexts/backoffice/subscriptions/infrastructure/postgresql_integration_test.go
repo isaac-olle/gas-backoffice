@@ -6,14 +6,14 @@ import (
 	"context"
 	"testing"
 
-	"github.com/stretchr/testify/assert"
-	"github.com/stretchr/testify/require"
-
 	"github.com/isaac-olle/gas-backoffice/internal/bounded_contexts/backoffice/subscriptions"
 	"github.com/isaac-olle/gas-backoffice/internal/bounded_contexts/backoffice/subscriptions/infrastructure"
+	"github.com/isaac-olle/gas-backoffice/internal/shared/domain/criteria"
 	"github.com/isaac-olle/gas-backoffice/internal/shared/domain/vo/ids"
 	pginfra "github.com/isaac-olle/gas-backoffice/internal/shared/persistance/infrastructure"
 	"github.com/isaac-olle/gas-backoffice/test/integrationtest"
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 )
 
 func TestIntegrationPostgresSubscriptionRepositorySaveUsesAmbientTransaction(t *testing.T) {
@@ -85,12 +85,14 @@ func TestIntegrationPostgresSubscriptionRepositoryList(t *testing.T) {
 	require.NoError(t, err)
 	require.NoError(t, repo.Save(ctx, aggregate))
 
-	listed, err := repo.List(ctx, []ids.SubscriptionId{subscriptionID}, false)
+	listed, err := repo.Page(ctx, []ids.SubscriptionId{subscriptionID}, false, criteria.PageRequest{Limit: 1})
 	require.NoError(t, err)
-	require.Len(t, listed, 1)
-	assert.Equal(t, subscriptionID.String(), listed[0].Id)
+	require.Len(t, listed.Items, 1)
+	assert.EqualValues(t, 1, listed.Total)
+	assert.Equal(t, subscriptionID.String(), listed.Items[0].Id)
 
-	empty, err := repo.List(ctx, nil, false)
+	empty, err := repo.Page(ctx, nil, false, criteria.PageRequest{Limit: 1})
 	require.NoError(t, err)
-	assert.Empty(t, empty)
+	assert.Empty(t, empty.Items)
+	assert.Zero(t, empty.Total)
 }

@@ -7,23 +7,24 @@ import (
 
 	"github.com/isaac-olle/gas-backoffice/internal/bounded_contexts/backoffice/error_logs"
 	"github.com/isaac-olle/gas-backoffice/internal/bounded_contexts/backoffice/error_logs/application/list"
+	"github.com/isaac-olle/gas-backoffice/internal/shared/domain/criteria"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
 
 type stubRepository struct {
-	result   []error_logs.ErrorLog
-	err      error
-	gotLimit int
+	result  []error_logs.ErrorLog
+	err     error
+	gotPage criteria.PageRequest
 }
 
 func (s *stubRepository) Save(_ context.Context, _ error_logs.ErrorLog) error {
 	return nil
 }
 
-func (s *stubRepository) Latest(_ context.Context, limit int) ([]error_logs.ErrorLog, error) {
-	s.gotLimit = limit
-	return s.result, s.err
+func (s *stubRepository) Page(_ context.Context, page criteria.PageRequest) (criteria.Page[error_logs.ErrorLog], error) {
+	s.gotPage = page
+	return criteria.Page[error_logs.ErrorLog]{Items: s.result, Total: 42}, s.err
 }
 
 func TestList(t *testing.T) {
@@ -51,15 +52,16 @@ func TestList(t *testing.T) {
 			t.Parallel()
 			repo := &stubRepository{result: tt.repoResult, err: tt.repoErr}
 
-			result, err := list.NewService(repo).List(context.Background(), list.NewQuery())
+			page := criteria.PageRequest{Limit: 30, After: &criteria.PageKey{ID: "previous"}}
+			result, err := list.NewService(repo).List(context.Background(), list.NewQuery(page))
 
 			if tt.wantErr {
 				assert.Error(t, err)
 				return
 			}
 			require.NoError(t, err)
-			assert.Equal(t, repo.result, result)
-			assert.Equal(t, list.Limit, repo.gotLimit)
+			assert.Equal(t, criteria.Page[error_logs.ErrorLog]{Items: repo.result, Total: 42}, result)
+			assert.Equal(t, page, repo.gotPage)
 		})
 	}
 }

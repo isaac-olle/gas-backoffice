@@ -11,19 +11,23 @@ import (
 
 // Service lists clients visible to the caller's allowed subscriptions.
 type Service struct {
+	totals     clients.TotalsRepository
 	repository clients.Repository
 	authorizer *sharedDomainServices.SubscriptionAuthorizer
 }
 
-func NewService(repository clients.Repository, authorizer *sharedDomainServices.SubscriptionAuthorizer) *Service {
-	return &Service{repository: repository, authorizer: authorizer}
+func NewService(repository clients.Repository, authorizer *sharedDomainServices.SubscriptionAuthorizer, totals clients.TotalsRepository) *Service {
+	return &Service{totals: totals, repository: repository, authorizer: authorizer}
 }
 
 func (s *Service) List(ctx context.Context, qry *Query) (any, error) {
-	filterCriteria := criteria.Criteria{}
+	filterCriteria := criteria.Criteria{Page: &qry.page}
 	allowed, allowAll, err := s.authorizer.AllowedSubscriptionIDs(qry.author)
 	if err != nil {
 		return nil, err
+	}
+	if !allowAll && len(allowed) == 0 {
+		return criteria.Page[*clients.Client]{}, nil
 	}
 	if !allowAll {
 		filterCriteria.Filters = []criteria.Filter{{Field: "subscription_id", Operator: criteria.AnyOf, Value: allowed}}
@@ -32,5 +36,14 @@ func (s *Service) List(ctx context.Context, qry *Query) (any, error) {
 	if err != nil {
 		return nil, app_errors.InternalError(clients.ErrClientsNotListed).WithCause(err, false)
 	}
-	return result, nil
+	var total int64
+	if allowAll {
+		total, err = s.totals.Global(ctx)
+	} else {
+		total, err = s.totals.Scoped(ctx, allowed)
+	}
+	if err != nil {
+		return nil, app_errors.InternalError(clients.ErrClientsNotListed).WithCause(err, false)
+	}
+	return criteria.Page[*clients.Client]{Items: result, Total: total}, nil
 }

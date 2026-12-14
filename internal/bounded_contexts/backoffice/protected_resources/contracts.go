@@ -13,3 +13,10 @@ type Repository interface {
 	// A missing row returns nil, false, nil.
 	SearchByIdIncludingDeleted(context.Context, ids.ProtectedResourceId) (*ProtectedResource, bool, error)
 }
+
+// TotalsRepository reconciles and reads the list count projection.
+type TotalsRepository interface {
+	Sync(ctx context.Context, eventID, aggregateID string) error
+	Global(ctx context.Context) (int64, error)
+	Scoped(ctx context.Context, subscriptionIDs []string) (int64, error)
+}

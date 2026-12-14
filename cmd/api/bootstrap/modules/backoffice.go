@@ -6,13 +6,12 @@ import (
 	sessionExchangeToken "github.com/isaac-olle/gas-backoffice/internal/bounded_contexts/backoffice/auth/application/create_session"
 	"github.com/isaac-olle/gas-backoffice/internal/bounded_contexts/backoffice/auth/application/get_csrf_token"
 	sessionInitiate "github.com/isaac-olle/gas-backoffice/internal/bounded_contexts/backoffice/auth/application/initiate_login"
+	authLogout "github.com/isaac-olle/gas-backoffice/internal/bounded_contexts/backoffice/auth/application/logout"
 	sessionRefresh "github.com/isaac-olle/gas-backoffice/internal/bounded_contexts/backoffice/auth/application/refresh_session"
 	authDomainServices "github.com/isaac-olle/gas-backoffice/internal/bounded_contexts/backoffice/auth/domain_services"
 	authInfra "github.com/isaac-olle/gas-backoffice/internal/bounded_contexts/backoffice/auth/infrastructure"
 	"github.com/isaac-olle/gas-backoffice/internal/bounded_contexts/backoffice/auth/infrastructure/helpers/oidc"
 	userProjectionInfra "github.com/isaac-olle/gas-backoffice/internal/bounded_contexts/backoffice/auth/infrastructure/user_projection"
-
-	authLogout "github.com/isaac-olle/gas-backoffice/internal/bounded_contexts/backoffice/auth/application/logout"
 	clientEventHandlers "github.com/isaac-olle/gas-backoffice/internal/bounded_contexts/backoffice/clients/application/_event_handlers"
 	clientAddAllowedGrantType "github.com/isaac-olle/gas-backoffice/internal/bounded_contexts/backoffice/clients/application/add_allowed_grant_type"
 	clientAddRedirectUri "github.com/isaac-olle/gas-backoffice/internal/bounded_contexts/backoffice/clients/application/add_redirect_uri"
@@ -64,6 +63,7 @@ import (
 	subscriptionUpdateName "github.com/isaac-olle/gas-backoffice/internal/bounded_contexts/backoffice/subscriptions/application/update_name"
 	subscriptionDomainServices "github.com/isaac-olle/gas-backoffice/internal/bounded_contexts/backoffice/subscriptions/domain_services"
 	subscriptionInfra "github.com/isaac-olle/gas-backoffice/internal/bounded_contexts/backoffice/subscriptions/infrastructure"
+	userEventHandlers "github.com/isaac-olle/gas-backoffice/internal/bounded_contexts/backoffice/users/application/_event_handlers"
 	userChangeName "github.com/isaac-olle/gas-backoffice/internal/bounded_contexts/backoffice/users/application/change_name"
 	userCreateTenant "github.com/isaac-olle/gas-backoffice/internal/bounded_contexts/backoffice/users/application/create_user"
 	userGet "github.com/isaac-olle/gas-backoffice/internal/bounded_contexts/backoffice/users/application/get"
@@ -79,6 +79,7 @@ import (
 	"github.com/isaac-olle/gas-backoffice/internal/shared/events/backoffice"
 	"github.com/isaac-olle/gas-backoffice/internal/shared/events/security"
 	"github.com/isaac-olle/gas-backoffice/internal/shared/persistance"
+	postgresInfra "github.com/isaac-olle/gas-backoffice/internal/shared/persistance/infrastructure"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
@@ -89,6 +90,12 @@ func RegisterBackoffice(
 	backofficeClientRedirectUri string, backofficeClientSecret string, tokenEndpoint string,
 	authorizeEndpoint string, jwksEndpoint string,
 ) auth.SessionTokenResolver {
+	totalsStore := postgresInfra.NewTotalsStore(pool)
+	clientTotals := clientInfra.NewPostgresTotalsRepository(totalsStore)
+	prTotals := prInfra.NewPostgresTotalsRepository(totalsStore)
+	userTotals := userInfra.NewPostgresTotalsRepository(totalsStore)
+	subscriptionTotals := subscriptionInfra.NewPostgresTotalsRepository(totalsStore)
+
 	userRepo := userInfra.NewPostgresUserRepository(pool)
 	subscriptionRepo := subscriptionInfra.NewPostgresRepository(pool)
 	prRepo := prInfra.NewPostgresProtectedResourceRepository(pool)
@@ -96,8 +103,8 @@ func RegisterBackoffice(
 	scopeRepo := scopeInfra.NewPostgresScopeRepository(pool)
 	clientProjectionRepo := scopeInfra.NewClientProjectionRepository(pool)
 	idpRepo := idpInfra.NewPostgresIdentityProviderRepository(pool)
-	errorLogRepo := errorLogInfra.NewPostgresErrorLogRepository(pool)
-	eventLogRepo := eventLogInfra.NewPostgresEventLogRepository(pool)
+	errorLogRepo := errorLogInfra.NewPostgresErrorLogRepository(pool, totalsStore)
+	eventLogRepo := eventLogInfra.NewPostgresEventLogRepository(pool, totalsStore)
 
 	userFinder := userDomainServices.NewUserFinder(userRepo)
 	prFinder := prDomainServices.NewProtectedResourceFinder(prRepo)
@@ -177,14 +184,30 @@ func RegisterBackoffice(
 	qryBus.Register(clientGet.QueryType, clientGet.NewQueryHandler(clientGet.NewService(clientFinder, subscriptionAuthorizer)))
 	qryBus.Register(prCheckOwnership.QueryType, prCheckOwnership.NewQueryHandler(prCheckOwnership.NewService(prFinder)))
 	qryBus.Register(idpGet.QueryType, idpGet.NewQueryHandler(idpGet.NewService(idpFinder)))
-	qryBus.Register(userList.QueryType, userList.NewQueryHandler(userList.NewService(userRepo)))
-	qryBus.Register(prList.QueryType, prList.NewQueryHandler(prList.NewService(prRepo, subscriptionAuthorizer)))
+	qryBus.Register(userList.QueryType, userList.NewQueryHandler(userList.NewService(userRepo, userTotals)))
+	qryBus.Register(prList.QueryType, prList.NewQueryHandler(prList.NewService(prRepo, subscriptionAuthorizer, prTotals)))
 	qryBus.Register(errorLogList.QueryType, errorLogList.NewQueryHandler(errorLogList.NewService(errorLogRepo)))
 	qryBus.Register(eventLogList.QueryType, eventLogList.NewQueryHandler(eventLogList.NewService(eventLogRepo)))
-	qryBus.Register(clientList.QueryType, clientList.NewQueryHandler(clientList.NewService(clientRepo, subscriptionAuthorizer)))
-	qryBus.Register(subscriptionList.QueryType, subscriptionList.NewQueryHandler(subscriptionList.NewService(subscriptionRepo)))
+	qryBus.Register(clientList.QueryType, clientList.NewQueryHandler(clientList.NewService(clientRepo, subscriptionAuthorizer, clientTotals)))
+	qryBus.Register(subscriptionList.QueryType, subscriptionList.NewQueryHandler(subscriptionList.NewService(subscriptionRepo, subscriptionTotals)))
 
 	// event handlers
+	subsManager.AddInMemorySubscription(event2.NewInMemorySubscriber[backoffice.ClientCreated](clientEventHandlers.NewIncrementClientTotalsOnClientCreated(clientTotals).Handle))
+	subsManager.AddInMemorySubscription(event2.NewInMemorySubscriber[backoffice.ClientDeleted](clientEventHandlers.NewDecrementClientTotalsOnClientDeleted(clientTotals).Handle))
+
+	subsManager.AddInMemorySubscription(event2.NewInMemorySubscriber[backoffice.ProtectedResourceCreated](
+		prEventHandlers.NewIncrementProtectedResourceTotalsOnProtectedResourceCreated(prTotals).Handle))
+	subsManager.AddInMemorySubscription(event2.NewInMemorySubscriber[backoffice.ProtectedResourceDeleted](
+		prEventHandlers.NewDecrementProtectedResourceTotalsOnProtectedResourceDeleted(prTotals).Handle))
+
+	subsManager.AddInMemorySubscription(event2.NewInMemorySubscriber[backoffice.UserCreated](userEventHandlers.NewIncrementUserTotalOnUserCreated(userTotals).Handle))
+	subsManager.AddInMemorySubscription(event2.NewInMemorySubscriber[backoffice.UserDeleted](userEventHandlers.NewDecrementUserTotalOnUserDeleted(userTotals).Handle))
+
+	subsManager.AddInMemorySubscription(event2.NewInMemorySubscriber[backoffice.SubscriptionCreated](
+		subscriptionEventHandlers.NewIncrementSubscriptionTotalOnSubscriptionCreated(subscriptionTotals).Handle))
+	subsManager.AddInMemorySubscription(event2.NewInMemorySubscriber[backoffice.SubscriptionDeleted](
+		subscriptionEventHandlers.NewDecrementSubscriptionTotalOnSubscriptionDeleted(subscriptionTotals).Handle))
+
 	addKeyHandler := clientEventHandlers.NewAddKeyOnClientAssertionKeyCreatedEventHandler(clientRepo)
 	addSecretHandler := clientEventHandlers.NewAddSecretOnClientSecretCreatedEventHandler(clientRepo)
 	addAllowedScopeHandler := clientEventHandlers.NewAddAllowedScopeOnScopeClientAddedEventHandler(clientRepo)
