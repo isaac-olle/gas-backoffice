@@ -128,7 +128,9 @@ func (s *Service) CreateSession(ctx context.Context, code, state, idpId string) 
 			WithCause(err, false)
 	}
 
-	s.eventBus.Publish(ctx, sess.PullDomainEvents())
+	if err := s.eventBus.Publish(ctx, sess.PullDomainEvents()); err != nil {
+		return "", app_errors.AddTrace(err)
+	}
 
 	return sess.BuildRedirectURI(), nil
 }

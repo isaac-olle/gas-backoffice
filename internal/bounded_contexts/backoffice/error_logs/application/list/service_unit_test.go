@@ -18,11 +18,11 @@ type stubRepository struct {
 	gotPage criteria.PageRequest
 }
 
-func (s *stubRepository) Save(_ context.Context, _ error_logs.ErrorLog) error {
-	return nil
+func (s *stubRepository) Save(_ context.Context, _ error_logs.ErrorLog) (bool, error) {
+	return true, nil
 }
 
-func (s *stubRepository) Page(_ context.Context, page criteria.PageRequest) (criteria.Page[error_logs.ErrorLog], error) {
+func (s *stubRepository) List(_ context.Context, page criteria.PageRequest) (criteria.Page[error_logs.ErrorLog], error) {
 	s.gotPage = page
 	return criteria.Page[error_logs.ErrorLog]{Items: s.result, Total: 42}, s.err
 }

@@ -5,19 +5,18 @@ import (
 
 	"github.com/isaac-olle/gas-backoffice/internal/shared/buses/query"
 	"github.com/isaac-olle/gas-backoffice/internal/shared/domain/criteria"
-	"github.com/isaac-olle/gas-backoffice/internal/shared/domain/vo/ids"
+	"github.com/isaac-olle/gas-backoffice/internal/shared/domain/vo"
 )
 
 const QueryType query.Type = "query.backoffice.subscription.list"
 
 type Query struct {
-	page            criteria.PageRequest
-	all             bool
-	subscriptionIds []ids.SubscriptionId
+	page   criteria.PageRequest
+	author *vo.UserAuthor
 }
 
-func NewQuery(all bool, subscriptionIds []ids.SubscriptionId, page criteria.PageRequest) *Query {
-	return &Query{page: page, all: all, subscriptionIds: subscriptionIds}
+func NewQuery(author *vo.UserAuthor, page criteria.PageRequest) *Query {
+	return &Query{page: page, author: author}
 }
 
 func (q *Query) Type() query.Type { return QueryType }

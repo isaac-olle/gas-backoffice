@@ -48,6 +48,5 @@ func (s *Service) Create(ctx context.Context, cmd *Command) error {
 			WithCause(err, false)
 	}
 
-	s.eventBus.Publish(ctx, idp.PullDomainEvents())
-	return nil
+	return app_errors.AddTrace(s.eventBus.Publish(ctx, idp.PullDomainEvents()))
 }

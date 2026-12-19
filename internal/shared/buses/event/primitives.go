@@ -30,5 +30,7 @@ func FromPrimitivesBase(p *Primitives) BaseEvent {
 		data:          p.Data,
 		external:      p.External,
 		aggregateType: sharedtypes.AggregateName(p.AggregateType),
+		authorID:      p.AuthorId,
+		authorRole:    p.AuthorRole,
 	}
 }

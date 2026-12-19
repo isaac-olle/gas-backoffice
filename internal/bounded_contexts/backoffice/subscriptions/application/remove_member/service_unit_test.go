@@ -33,7 +33,10 @@ func (r *removeMemberRepository) List(context.Context, []ids.SubscriptionId, boo
 
 type removeMemberBus struct{ events int }
 
-func (b *removeMemberBus) Publish(_ context.Context, e []event.Event) { b.events += len(e) }
+func (b *removeMemberBus) Publish(_ context.Context, e []event.Event) error {
+	b.events += len(e)
+	return nil
+}
 
 func TestRemove(t *testing.T) {
 	subID, ownerID, memberID := ids.NewSubscriptionId(), ids.NewUserId(), ids.NewUserId()

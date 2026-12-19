@@ -86,7 +86,7 @@ func (s *stubSessionRepo) HardDelete(context.Context, ids.SessionId) error { ret
 
 type noopEventBus struct{}
 
-func (noopEventBus) Publish(context.Context, []event.Event) {}
+func (noopEventBus) Publish(context.Context, []event.Event) error { return nil }
 
 type fixedCodeGen struct{}
 

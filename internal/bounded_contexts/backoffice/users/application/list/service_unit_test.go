@@ -14,7 +14,7 @@ import (
 
 type listUsersRepository struct {
 	users.TotalsRepository
-	countAuthor ids.UserId
+	countAuthor string
 	result      []*users.User
 	err         error
 	query       criteria.Criteria
@@ -35,7 +35,7 @@ func (r *listUsersRepository) Matching(_ context.Context, query criteria.Criteri
 func (r *listUsersRepository) SoftDelete(context.Context, ids.UserId) error { return nil }
 func (r *listUsersRepository) HardDelete(context.Context, ids.UserId) error { return nil }
 
-func (r *listUsersRepository) ByAuthor(_ context.Context, id ids.UserId) (int64, error) {
+func (r *listUsersRepository) Total(_ context.Context, _ string, id string) (int64, error) {
 	r.countAuthor = id
 	return 8, nil
 }
@@ -62,7 +62,7 @@ func TestList(t *testing.T) {
 				return
 			}
 			require.Equal(t, criteria.Page[*users.User]{Items: rows, Total: 8}, got)
-			require.Equal(t, author, repo.countAuthor)
+			require.Equal(t, author.String(), repo.countAuthor)
 			require.Equal(t, "author_id", repo.query.Filters[0].Field)
 			require.Equal(t, author.String(), repo.query.Filters[0].Value)
 		})

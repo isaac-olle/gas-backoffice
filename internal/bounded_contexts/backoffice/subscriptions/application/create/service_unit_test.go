@@ -30,7 +30,10 @@ func (r *createSubscriptionRepository) List(context.Context, []ids.SubscriptionI
 
 type createSubscriptionBus struct{ events int }
 
-func (b *createSubscriptionBus) Publish(_ context.Context, e []event.Event) { b.events += len(e) }
+func (b *createSubscriptionBus) Publish(_ context.Context, e []event.Event) error {
+	b.events += len(e)
+	return nil
+}
 
 func TestCreate(t *testing.T) {
 	id, owner := ids.NewSubscriptionId(), ids.NewUserId()

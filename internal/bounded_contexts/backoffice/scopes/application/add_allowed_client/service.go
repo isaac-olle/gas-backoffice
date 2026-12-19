@@ -35,6 +35,12 @@ func (s *Service) AddAllowedClient(ctx context.Context, cmd *Command) error {
 		return app_errors.BadRequestError(scopes.ErrScopeNotFound).
 			WithDescription("invalid scope id").WithCause(err, false)
 	}
+	clientId, err := ids2.NewClientIdFromString(cmd.clientId)
+	if err != nil {
+		return app_errors.BadRequestError(scopes.ErrScopeNotFound).
+			WithDescription("invalid client id").WithCause(err, false)
+	}
+
 	scope, err := s.scopeFinder.Find(ctx, scopeId)
 	if err != nil {
 		return app_errors.AddTrace(err)
@@ -42,12 +48,6 @@ func (s *Service) AddAllowedClient(ctx context.Context, cmd *Command) error {
 
 	if err = s.authorizer.Check(scope, cmd.author); err != nil {
 		return app_errors.AddTrace(err)
-	}
-
-	clientId, err := ids2.NewClientIdFromString(cmd.clientId)
-	if err != nil {
-		return app_errors.BadRequestError(scopes.ErrScopeNotFound).
-			WithDescription("invalid client id").WithCause(err, false)
 	}
 
 	client, err := s.clientProjectionFinder.Find(ctx, clientId)
@@ -74,6 +74,5 @@ func (s *Service) AddAllowedClient(ctx context.Context, cmd *Command) error {
 
 	}
 
-	s.eventBus.Publish(ctx, scope.PullDomainEvents())
-	return nil
+	return app_errors.AddTrace(s.eventBus.Publish(ctx, scope.PullDomainEvents()))
 }

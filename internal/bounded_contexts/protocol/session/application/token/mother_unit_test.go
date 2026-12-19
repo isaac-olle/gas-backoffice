@@ -47,7 +47,7 @@ func (m *mockClientRepo) FindById(_ context.Context, _ string) (*session.Client,
 
 type mockEventBus struct{}
 
-func (m *mockEventBus) Publish(_ context.Context, _ []event.Event) {}
+func (m *mockEventBus) Publish(_ context.Context, _ []event.Event) error { return nil }
 
 type mockAccessTokenGenerator struct {
 	token string

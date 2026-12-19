@@ -7,21 +7,25 @@ import (
 )
 
 type PostgresTotalsRepository struct {
-	store *pg.TotalsStore
+	totalsRepository *pg.TotalsRepository
 }
 
-func NewPostgresTotalsRepository(store *pg.TotalsStore) *PostgresTotalsRepository {
-	return &PostgresTotalsRepository{store: store}
+func NewPostgresTotalsRepository(totalsRepository *pg.TotalsRepository) *PostgresTotalsRepository {
+	return &PostgresTotalsRepository{totalsRepository: totalsRepository}
 }
 
-func (r *PostgresTotalsRepository) Sync(ctx context.Context, aggregateID string) error {
-	return r.store.SyncMember(ctx, "clients", aggregateID)
+func (r *PostgresTotalsRepository) Increment(ctx context.Context, groupType, groupID string) error {
+	return r.totalsRepository.Increment(ctx, "clients", groupType, groupID)
 }
 
-func (r *PostgresTotalsRepository) Global(ctx context.Context) (int64, error) {
-	return r.store.Global(ctx, "clients")
+func (r *PostgresTotalsRepository) Decrement(ctx context.Context, groupType, groupID string) error {
+	return r.totalsRepository.Decrement(ctx, "clients", groupType, groupID)
+}
+
+func (r *PostgresTotalsRepository) Total(ctx context.Context, groupType, groupID string) (int64, error) {
+	return r.totalsRepository.Total(ctx, "clients", groupType, groupID)
 }
 
 func (r *PostgresTotalsRepository) BySubscriptions(ctx context.Context, subscriptionIDs []string) (int64, error) {
-	return r.store.ByGroups(ctx, "clients", "subscription", subscriptionIDs)
+	return r.totalsRepository.ByGroups(ctx, "clients", "subscription", subscriptionIDs)
 }

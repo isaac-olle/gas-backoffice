@@ -15,6 +15,6 @@ func NewDecrementSubscriptionTotalOnSubscriptionDeleted(totals subscriptions.Tot
 	return &DecrementSubscriptionTotalOnSubscriptionDeleted{totals: totals}
 }
 
-func (h *DecrementSubscriptionTotalOnSubscriptionDeleted) Handle(ctx context.Context, e backoffice.SubscriptionDeleted) error {
-	return h.totals.Sync(ctx, e.AggregateID())
+func (h *DecrementSubscriptionTotalOnSubscriptionDeleted) Handle(ctx context.Context, _ backoffice.SubscriptionDeleted) error {
+	return h.totals.Decrement(ctx, "global", "")
 }

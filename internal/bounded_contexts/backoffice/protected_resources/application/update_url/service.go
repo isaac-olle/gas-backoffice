@@ -55,6 +55,5 @@ func (s *Service) UpdateURL(ctx context.Context, cmd *Command) error {
 		return app_errors.InternalError(protected_resources.ErrProtectedResourceNotSaved).
 			WithDescription("failed to save protected resource").WithCause(err, false)
 	}
-	s.eventBus.Publish(ctx, pr.PullDomainEvents())
-	return nil
+	return app_errors.AddTrace(s.eventBus.Publish(ctx, pr.PullDomainEvents()))
 }

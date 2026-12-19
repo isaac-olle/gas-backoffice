@@ -19,8 +19,12 @@ import (
 func TestIntegrationPostgresErrorLogRepository(t *testing.T) {
 	t.Parallel()
 	pool := integrationtest.Postgres(t)
-	ctx := context.Background()
-	repo := infrastructure.NewPostgresErrorLogRepository(pool, pginfra.NewTotalsStore(pool))
+	tx, err := pool.Begin(t.Context())
+	require.NoError(t, err)
+	t.Cleanup(func() { _ = tx.Rollback(context.Background()) })
+	ctx := pginfra.ContextWithTx(t.Context(), tx)
+	totals := pginfra.NewPostgresTotalsRepository(pginfra.NewTotalsRepository(pool), "public", "errors")
+	repo := infrastructure.NewPostgresErrorLogRepository(pool, totals)
 	log := error_logs.ErrorLog{
 		AuthorId: "integration-author", AuthorRole: "subscription_user",
 		ErrorId: "integration-" + time.Now().UTC().Format("20060102150405.000000000"),
@@ -28,12 +32,14 @@ func TestIntegrationPostgresErrorLogRepository(t *testing.T) {
 		Details: map[string]any{"component": "integration"}, Cause: []string{"root cause"},
 		StackTrace: []string{"frame"}, RequestId: "integration-request", OccurredAt: ptr(time.Now().UTC()),
 	}
-	t.Cleanup(func() { _, _ = pool.Exec(ctx, `DELETE FROM public.errors WHERE error_id=$1`, log.ErrorId) })
+	inserted, err := repo.Save(ctx, log)
+	require.NoError(t, err)
+	require.True(t, inserted)
+	inserted, err = repo.Save(ctx, log)
+	require.NoError(t, err)
+	require.False(t, inserted)
 
-	require.NoError(t, repo.Save(ctx, log))
-	require.NoError(t, repo.Save(ctx, log)) // Duplicate IDs are intentionally idempotent.
-
-	page, err := repo.Page(ctx, criteria.PageRequest{Limit: 100})
+	page, err := repo.List(ctx, criteria.PageRequest{Limit: 100})
 	latest := page.Items
 	require.NoError(t, err)
 	var persisted *error_logs.ErrorLog

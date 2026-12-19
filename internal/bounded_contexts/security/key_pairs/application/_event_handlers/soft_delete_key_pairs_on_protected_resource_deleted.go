@@ -42,7 +42,9 @@ func (h *SoftDeleteKeyPairsOnProtectedResourceDeletedEventHandler) Handle(ctx co
 		if err != nil {
 			return app_errors.InternalError(key_pairs.ErrKeyPairNotSaved).WithDescription("failed to soft delete key pairs").WithCause(err, false)
 		}
-		h.eventBus.Publish(ctx, child.PullDomainEvents())
+		if err := h.eventBus.Publish(ctx, child.PullDomainEvents()); err != nil {
+			return app_errors.AddTrace(err)
+		}
 	}
 	return nil
 }

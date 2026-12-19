@@ -18,11 +18,15 @@ import (
 // depending on log retention. It dispatches the error_logs create command
 // rather than writing to Postgres itself.
 type PostgresErrorManager struct {
-	commandExecutor command.CommandExecutor
+	commands errorLogDispatcher
 }
 
-func NewPostgresErrorManager(commandExecutor command.CommandExecutor) *PostgresErrorManager {
-	return &PostgresErrorManager{commandExecutor: commandExecutor}
+type errorLogDispatcher interface {
+	Dispatch(context.Context, command.Command) error
+}
+
+func NewPostgresErrorManager(commands errorLogDispatcher) *PostgresErrorManager {
+	return &PostgresErrorManager{commands: commands}
 }
 
 func (m *PostgresErrorManager) Manage(ctx context.Context, err *app_errors.AppError) {
@@ -46,7 +50,7 @@ func (m *PostgresErrorManager) Manage(ctx context.Context, err *app_errors.AppEr
 		err.Details, causes, stackTrace, err.RequestId, &occurredAt,
 	).WithAuthor(authorId, authorRole)
 
-	if execErr := m.commandExecutor.SingleExecution(context.Background(), cmd); execErr != nil {
+	if execErr := m.commands.Dispatch(context.Background(), cmd); execErr != nil {
 		logPersistenceFailure(os.Stderr, err.ErrorId, execErr)
 	}
 }

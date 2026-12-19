@@ -63,6 +63,5 @@ func (s *Service) ChangeName(ctx context.Context, cmd *Command) error {
 
 	}
 
-	s.eventBus.Publish(ctx, user.PullDomainEvents())
-	return nil
+	return app_errors.AddTrace(s.eventBus.Publish(ctx, user.PullDomainEvents()))
 }

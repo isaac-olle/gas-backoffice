@@ -163,4 +163,4 @@ func (u *User) ChangeName(n vos.UserName) error {
 	u.Record(backoffice.NewUserNameChanged(u.id.String(), n.String()))
 	return nil
 }
-func (u *User) Delete() { u.Record(backoffice.NewUserDeleted(u.id.String())) }
+func (u *User) Delete() { u.Record(backoffice.NewUserDeleted(u.id.String(), u.authorId.String())) }

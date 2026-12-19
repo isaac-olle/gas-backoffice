@@ -24,13 +24,17 @@ func (s *Service) List(ctx context.Context, qry *Query) (any, error) {
 	filterCriteria := criteria.Criteria{Page: &qry.page}
 	allowed, allowAll, err := s.authorizer.AllowedSubscriptionIDs(qry.author)
 	if err != nil {
-		return nil, err
+		return nil, app_errors.AddTrace(err)
 	}
 	if !allowAll && len(allowed) == 0 {
 		return criteria.Page[*clients.Client]{}, nil
 	}
+	rawAllowed := make([]string, len(allowed))
+	for i, subscriptionID := range allowed {
+		rawAllowed[i] = subscriptionID.String()
+	}
 	if !allowAll {
-		filterCriteria.Filters = []criteria.Filter{{Field: "subscription_id", Operator: criteria.AnyOf, Value: allowed}}
+		filterCriteria.Filters = []criteria.Filter{{Field: "subscription_id", Operator: criteria.AnyOf, Value: rawAllowed}}
 	}
 	result, err := s.repository.Matching(ctx, filterCriteria)
 	if err != nil {
@@ -38,9 +42,9 @@ func (s *Service) List(ctx context.Context, qry *Query) (any, error) {
 	}
 	var total int64
 	if allowAll {
-		total, err = s.totals.Global(ctx)
+		total, err = s.totals.Total(ctx, "global", "")
 	} else {
-		total, err = s.totals.BySubscriptions(ctx, allowed)
+		total, err = s.totals.BySubscriptions(ctx, rawAllowed)
 	}
 	if err != nil {
 		return nil, app_errors.InternalError(clients.ErrClientsNotListed).WithCause(err, false)

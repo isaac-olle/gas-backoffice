@@ -23,7 +23,7 @@ type totalsStub struct {
 	subscriptionIDs []string
 }
 
-func (r *totalsStub) Global(context.Context) (int64, error) { return 11, nil }
+func (r *totalsStub) Total(context.Context, string, string) (int64, error) { return 11, nil }
 
 func (r *totalsStub) BySubscriptions(_ context.Context, ids []string) (int64, error) {
 	r.subscriptionIDs = ids

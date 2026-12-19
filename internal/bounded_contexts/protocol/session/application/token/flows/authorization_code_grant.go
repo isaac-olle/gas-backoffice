@@ -86,8 +86,7 @@ func (h *AuthorizationCodeGrantHandler) Execute(ctx context.Context, req token.R
 				WithDescription("failed to consume session").WithCause(err, false)
 		}
 
-		h.eventBus.Publish(ctx, sess.PullDomainEvents())
-		return nil
+		return app_errors.AddTrace(h.eventBus.Publish(ctx, sess.PullDomainEvents()))
 	}); err != nil {
 		return nil, app_errors.AddTrace(err)
 	}

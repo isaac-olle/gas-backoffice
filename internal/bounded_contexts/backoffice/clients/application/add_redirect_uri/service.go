@@ -59,6 +59,5 @@ func (s *Service) Add(ctx context.Context, cmd *Command) error {
 
 	}
 
-	s.eventBus.Publish(ctx, client.PullDomainEvents())
-	return nil
+	return app_errors.AddTrace(s.eventBus.Publish(ctx, client.PullDomainEvents()))
 }

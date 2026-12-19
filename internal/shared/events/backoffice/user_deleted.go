@@ -8,18 +8,24 @@ import (
 const UserDeletedType event.Type = "backoffice.user.deleted"
 
 type UserDeleted struct {
+	AuthorID string
 	event.BaseEvent
 }
 
 func (e UserDeleted) Type() event.Type { return UserDeletedType }
 
-func NewUserDeleted(aggregateId string) UserDeleted {
+func NewUserDeleted(aggregateId string, authorIDs ...string) UserDeleted {
+	authorID := ""
+	if len(authorIDs) > 0 {
+		authorID = authorIDs[0]
+	}
 	return UserDeleted{
+		AuthorID: authorID,
 		BaseEvent: event.NewEvent(
 			aggregateId,
 			UserDeletedType,
 			false,
-			map[string]any{},
+			map[string]any{"author_id": authorID},
 			aggregate.User,
 		),
 	}

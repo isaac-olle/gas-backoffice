@@ -39,7 +39,10 @@ func (r *softDeleteRepository) HardDelete(context.Context, ids.UserId) error { r
 
 type softDeleteBus struct{ events int }
 
-func (b *softDeleteBus) Publish(_ context.Context, e []event.Event) { b.events += len(e) }
+func (b *softDeleteBus) Publish(_ context.Context, e []event.Event) error {
+	b.events += len(e)
+	return nil
+}
 
 func TestSoftDelete(t *testing.T) {
 	id, adminID := ids.NewUserId(), ids.NewUserId()

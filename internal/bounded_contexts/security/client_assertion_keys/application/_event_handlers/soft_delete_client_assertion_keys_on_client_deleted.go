@@ -42,7 +42,9 @@ func (h *SoftDeleteClientAssertionKeysOnClientDeletedEventHandler) Handle(ctx co
 		if err != nil {
 			return app_errors.InternalError(client_assertion_keys.ErrClientAssertionKeyNotSaved).WithDescription("failed to soft delete client assertion keys").WithCause(err, false)
 		}
-		h.eventBus.Publish(ctx, child.PullDomainEvents())
+		if err := h.eventBus.Publish(ctx, child.PullDomainEvents()); err != nil {
+			return app_errors.AddTrace(err)
+		}
 	}
 	return nil
 }

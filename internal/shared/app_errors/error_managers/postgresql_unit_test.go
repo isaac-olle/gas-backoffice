@@ -9,35 +9,34 @@ import (
 	"github.com/isaac-olle/gas-backoffice/internal/shared/app_errors"
 	"github.com/isaac-olle/gas-backoffice/internal/shared/app_errors/error_managers"
 	"github.com/isaac-olle/gas-backoffice/internal/shared/buses/command"
+	"github.com/isaac-olle/gas-backoffice/internal/shared/domain/criteria"
 	"github.com/isaac-olle/gas-backoffice/internal/shared/domain/vo"
 	"github.com/isaac-olle/gas-backoffice/internal/shared/domain/vo/ids"
+	"github.com/isaac-olle/gas-backoffice/internal/shared/logger"
 	"github.com/stretchr/testify/require"
 )
 
 type errorLogRepository struct{ saved error_logs.ErrorLog }
 
-func (r *errorLogRepository) Save(_ context.Context, record error_logs.ErrorLog) error {
-	r.saved = record
+type errorTotalsRepository struct{ error_logs.TotalsRepository }
+
+func (errorTotalsRepository) Increment(context.Context, string, string) error {
 	return nil
 }
 
-func (*errorLogRepository) Latest(context.Context, int) ([]error_logs.ErrorLog, error) {
-	return nil, nil
+func (r *errorLogRepository) Save(_ context.Context, record error_logs.ErrorLog) (bool, error) {
+	r.saved = record
+	return true, nil
+}
+
+func (*errorLogRepository) List(context.Context, criteria.PageRequest) (criteria.Page[error_logs.ErrorLog], error) {
+	return criteria.Page[error_logs.ErrorLog]{}, nil
 }
 
 type errorLogExecutor struct{ handler *create.CommandHandler }
 
-func (e errorLogExecutor) SingleExecution(ctx context.Context, cmd command.Command) error {
+func (e errorLogExecutor) Dispatch(ctx context.Context, cmd command.Command) error {
 	return e.handler.Handle(ctx, cmd)
-}
-
-func (e errorLogExecutor) MultipleExecution(ctx context.Context, commands ...command.Command) error {
-	for _, cmd := range commands {
-		if err := e.SingleExecution(ctx, cmd); err != nil {
-			return err
-		}
-	}
-	return nil
 }
 
 func TestPostgresErrorManagerMetadata(t *testing.T) {
@@ -48,7 +47,7 @@ func TestPostgresErrorManagerMetadata(t *testing.T) {
 		}
 		t.Run(name, func(t *testing.T) {
 			repository := &errorLogRepository{}
-			executor := errorLogExecutor{handler: create.NewCommandHandler(create.NewService(repository))}
+			executor := errorLogExecutor{handler: create.NewCommandHandler(create.NewService(repository, errorTotalsRepository{}, logger.DummyLogger{}))}
 			ctx := context.Background()
 			authorID := ids.NewUserId().String()
 			if authenticated {

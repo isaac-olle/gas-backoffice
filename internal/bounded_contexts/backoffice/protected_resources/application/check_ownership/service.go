@@ -26,11 +26,6 @@ func (s *Service) Check(ctx context.Context, qry *Query) (any, error) {
 			WithDescription("invalid protected resource id").WithCause(err, false)
 	}
 
-	pr, err := s.prFinder.Find(ctx, prId)
-	if err != nil {
-		return nil, app_errors.AddTrace(err)
-	}
-
 	allowedSubscriptions := make([]ids.SubscriptionId, 0, len(qry.allowedSubscriptions))
 	for _, raw := range qry.allowedSubscriptions {
 		subscriptionId, parseErr := ids.NewSubscriptionIdFromString(raw)
@@ -44,6 +39,11 @@ func (s *Service) Check(ctx context.Context, qry *Query) (any, error) {
 		if subscriptionId, ok := ids.SubscriptionIdFromContext(ctx); ok {
 			allowedSubscriptions = append(allowedSubscriptions, subscriptionId)
 		}
+	}
+
+	pr, err := s.prFinder.Find(ctx, prId)
+	if err != nil {
+		return nil, app_errors.AddTrace(err)
 	}
 	if !qry.allowAll {
 		if err = pr.EnsureOwnership(allowedSubscriptions); err != nil {

@@ -83,10 +83,9 @@ func TestCheck(t *testing.T) {
 			wantErrCode: protected_resources.ErrProtectedResourceNotFound,
 		},
 		{
-			name: "rejects invalid allowed subscription id format",
+			name: "rejects invalid allowed subscription id before looking up the resource",
 			setup: func(t *testing.T, repo *prmocks.MockRepository) (context.Context, *check_ownership.Query, string) {
-				pr, prId := aPR(t, ids2.NewSubscriptionId())
-				repo.EXPECT().SearchById(mock.Anything, prId).Return(pr, nil)
+				prId := ids2.NewProtectedResourceId()
 				return context.Background(), check_ownership.NewQueryForSubscriptions(prId.String(), []string{"bad-id"}, false), ""
 			},
 			wantErr:     true,

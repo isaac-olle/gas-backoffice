@@ -38,6 +38,5 @@ func (s *Service) SoftDelete(ctx context.Context, cmd *Command) error {
 		}
 		return app_errors.InternalError(subscriptions.ErrSubscriptionNotSaved).WithCause(err, false)
 	}
-	s.eventBus.Publish(ctx, subscription.PullDomainEvents())
-	return nil
+	return app_errors.AddTrace(s.eventBus.Publish(ctx, subscription.PullDomainEvents()))
 }

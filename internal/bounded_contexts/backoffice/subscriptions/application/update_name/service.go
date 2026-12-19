@@ -40,8 +40,7 @@ func (s *Service) UpdateName(ctx context.Context, cmd *Command) error {
 			return app_errors.InternalError(subscriptions.ErrSubscriptionNotSaved).
 				WithDescription("failed to save subscription").WithCause(err, false)
 		}
-		s.eventBus.Publish(ctx, subscription.PullDomainEvents())
-		return nil
+		return app_errors.AddTrace(s.eventBus.Publish(ctx, subscription.PullDomainEvents()))
 	}
 	if subscription.IsSystemResource() {
 		return app_errors.ForbiddenError(subscriptions.ErrSystemResource).
@@ -58,6 +57,5 @@ func (s *Service) UpdateName(ctx context.Context, cmd *Command) error {
 		return app_errors.InternalError(subscriptions.ErrSubscriptionNotSaved).
 			WithDescription("failed to save subscription").WithCause(err, false)
 	}
-	s.eventBus.Publish(ctx, subscription.PullDomainEvents())
-	return nil
+	return app_errors.AddTrace(s.eventBus.Publish(ctx, subscription.PullDomainEvents()))
 }

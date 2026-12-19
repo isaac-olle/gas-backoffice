@@ -44,6 +44,5 @@ func (s *Service) HardDelete(ctx context.Context, cmd *Command) error {
 
 	}
 
-	s.eventBus.Publish(ctx, pr.PullDomainEvents())
-	return nil
+	return app_errors.AddTrace(s.eventBus.Publish(ctx, pr.PullDomainEvents()))
 }

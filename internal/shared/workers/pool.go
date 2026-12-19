@@ -35,7 +35,7 @@ func (p *Pool) Process(ctx context.Context, task func(ctx context.Context)) {
 	p.mu.Lock()
 	worker := p.availableWorkers.PullFirst()
 	if worker == nil {
-		p.pendingTasks.Push(task)
+		p.pendingTasks.Push(ctx, task)
 		p.mu.Unlock()
 		return
 	}
@@ -55,7 +55,7 @@ func (p *Pool) Process(ctx context.Context, task func(ctx context.Context)) {
 			p.mu.Unlock()
 
 			if nextTask != nil {
-				p.Process(ctx, nextTask)
+				p.Process(nextTask.ctx, nextTask.run)
 			}
 		}()
 

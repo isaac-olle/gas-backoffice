@@ -42,7 +42,9 @@ func (h *SoftDeleteClientSecretsOnClientDeletedEventHandler) Handle(ctx context.
 		if err != nil {
 			return app_errors.InternalError(client_secrets.ErrClientSecretNotSaved).WithDescription("failed to soft delete client secrets").WithCause(err, false)
 		}
-		h.eventBus.Publish(ctx, child.PullDomainEvents())
+		if err := h.eventBus.Publish(ctx, child.PullDomainEvents()); err != nil {
+			return app_errors.AddTrace(err)
+		}
 	}
 	return nil
 }

@@ -32,9 +32,10 @@ func (r *addMemberRepository) List(context.Context, []ids.SubscriptionId, bool) 
 
 type addMemberBus struct{ calls, events int }
 
-func (b *addMemberBus) Publish(_ context.Context, events []event.Event) {
+func (b *addMemberBus) Publish(_ context.Context, events []event.Event) error {
 	b.calls++
 	b.events += len(events)
+	return nil
 }
 
 func TestAdd(t *testing.T) {

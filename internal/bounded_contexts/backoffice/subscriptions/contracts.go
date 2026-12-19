@@ -5,6 +5,7 @@ import (
 
 	"github.com/isaac-olle/gas-backoffice/internal/shared/domain/criteria"
 	"github.com/isaac-olle/gas-backoffice/internal/shared/domain/vo/ids"
+	"github.com/isaac-olle/gas-backoffice/internal/shared/persistance"
 )
 
 type Repository interface {
@@ -17,8 +18,7 @@ type ListRepository interface {
 }
 
 type TotalsRepository interface {
-	Sync(ctx context.Context, aggregateID string) error
-	Global(ctx context.Context) (int64, error)
+	persistance.TotalsRepository
 }
 
 type SoftDeleteRepository interface {

@@ -15,6 +15,6 @@ func NewIncrementSubscriptionTotalOnSubscriptionCreated(totals subscriptions.Tot
 	return &IncrementSubscriptionTotalOnSubscriptionCreated{totals: totals}
 }
 
-func (h *IncrementSubscriptionTotalOnSubscriptionCreated) Handle(ctx context.Context, e backoffice.SubscriptionCreated) error {
-	return h.totals.Sync(ctx, e.AggregateID())
+func (h *IncrementSubscriptionTotalOnSubscriptionCreated) Handle(ctx context.Context, _ backoffice.SubscriptionCreated) error {
+	return h.totals.Increment(ctx, "global", "")
 }

@@ -121,7 +121,10 @@ func (r *refreshSessions) Save(_ context.Context, session *auth.Session) error {
 
 type refreshBus struct{ events int }
 
-func (b *refreshBus) Publish(_ context.Context, e []event.Event) { b.events += len(e) }
+func (b *refreshBus) Publish(_ context.Context, e []event.Event) error {
+	b.events += len(e)
+	return nil
+}
 
 func TestRefresh(t *testing.T) {
 	t.Parallel()

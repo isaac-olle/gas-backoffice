@@ -9,15 +9,15 @@ import (
 
 // Service lists the most recent events recorded by the audit subscriber.
 type Service struct {
-	repository event_logs.ListRepository
+	repository event_logs.Repository
 }
 
-func NewService(repository event_logs.ListRepository) *Service {
+func NewService(repository event_logs.Repository) *Service {
 	return &Service{repository: repository}
 }
 
 func (s *Service) List(ctx context.Context, q *Query) (any, error) {
-	result, err := s.repository.Page(ctx, q.page)
+	result, err := s.repository.List(ctx, q.page)
 	if err != nil {
 		return nil, app_errors.InternalError(event_logs.ErrEventLogsNotListed).WithCause(err, false)
 	}

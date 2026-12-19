@@ -33,7 +33,7 @@ func (h *ListHandler) Execute(c *gin.Context) (any, error) {
 		return nil, err
 	}
 	result, err := query.DispatchTyped[criteria.Page[backofficeSubscriptions.Summary]](c.Request.Context(), h.queryBus,
-		listSubscriptions.NewQuery(author.Role.IsSystemAdministrator(), author.SubscriptionIDs(), page))
+		listSubscriptions.NewQuery(author, page))
 	if err != nil {
 		return nil, err
 	}

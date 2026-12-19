@@ -23,11 +23,6 @@ import (
 	clientSoftDelete "github.com/isaac-olle/gas-backoffice/internal/bounded_contexts/backoffice/clients/application/soft_delete"
 	clientDomainServices "github.com/isaac-olle/gas-backoffice/internal/bounded_contexts/backoffice/clients/domain_services"
 	clientInfra "github.com/isaac-olle/gas-backoffice/internal/bounded_contexts/backoffice/clients/infrastructure"
-	errorLogCreate "github.com/isaac-olle/gas-backoffice/internal/bounded_contexts/backoffice/error_logs/application/create"
-	errorLogList "github.com/isaac-olle/gas-backoffice/internal/bounded_contexts/backoffice/error_logs/application/list"
-	errorLogInfra "github.com/isaac-olle/gas-backoffice/internal/bounded_contexts/backoffice/error_logs/infrastructure"
-	eventLogList "github.com/isaac-olle/gas-backoffice/internal/bounded_contexts/backoffice/event_logs/application/list"
-	eventLogInfra "github.com/isaac-olle/gas-backoffice/internal/bounded_contexts/backoffice/event_logs/infrastructure"
 	idpCreate "github.com/isaac-olle/gas-backoffice/internal/bounded_contexts/backoffice/identity_providers/application/create"
 	idpGet "github.com/isaac-olle/gas-backoffice/internal/bounded_contexts/backoffice/identity_providers/application/get"
 	idpDomainServices "github.com/isaac-olle/gas-backoffice/internal/bounded_contexts/backoffice/identity_providers/domain_services"
@@ -84,17 +79,16 @@ import (
 )
 
 func RegisterBackoffice(
-	pool *pgxpool.Pool, cmdBus command.Bus, qryBus query.Bus, evtBus event2.Bus,
-	subsManager *SubscriptionManager, encrypter persistance.Encrypter, sessionRepo auth.SessionRepository,
+	pool *pgxpool.Pool, totalsRepository *postgresInfra.TotalsRepository, cmdBus command.Bus, qryBus query.Bus, evtBus event2.Bus,
+	subscriberRegistry event2.SubscriberRegistry, encrypter persistance.Encrypter, sessionRepo auth.SessionRepository, uow persistance.UnitOfWork,
 	backofficeClientId, backofficeProtectedResourceId,
 	backofficeClientRedirectUri string, backofficeClientSecret string, tokenEndpoint string,
 	authorizeEndpoint string, jwksEndpoint string,
 ) auth.SessionTokenResolver {
-	totalsStore := postgresInfra.NewTotalsStore(pool)
-	clientTotals := clientInfra.NewPostgresTotalsRepository(totalsStore)
-	prTotals := prInfra.NewPostgresTotalsRepository(totalsStore)
-	userTotals := userInfra.NewPostgresTotalsRepository(totalsStore)
-	subscriptionTotals := subscriptionInfra.NewPostgresTotalsRepository(totalsStore)
+	clientTotals := clientInfra.NewPostgresTotalsRepository(totalsRepository)
+	prTotals := prInfra.NewPostgresTotalsRepository(totalsRepository)
+	userTotals := userInfra.NewPostgresTotalsRepository(totalsRepository)
+	subscriptionTotals := subscriptionInfra.NewPostgresTotalsRepository(totalsRepository)
 
 	userRepo := userInfra.NewPostgresUserRepository(pool)
 	subscriptionRepo := subscriptionInfra.NewPostgresRepository(pool)
@@ -103,8 +97,6 @@ func RegisterBackoffice(
 	scopeRepo := scopeInfra.NewPostgresScopeRepository(pool)
 	clientProjectionRepo := scopeInfra.NewClientProjectionRepository(pool)
 	idpRepo := idpInfra.NewPostgresIdentityProviderRepository(pool)
-	errorLogRepo := errorLogInfra.NewPostgresErrorLogRepository(pool, totalsStore)
-	eventLogRepo := eventLogInfra.NewPostgresEventLogRepository(pool, totalsStore)
 
 	userFinder := userDomainServices.NewUserFinder(userRepo)
 	prFinder := prDomainServices.NewProtectedResourceFinder(prRepo)
@@ -175,7 +167,6 @@ func RegisterBackoffice(
 	cmdBus.Register(idpCreate.CommandType, idpCreate.NewCommandHandler(idpCreate.NewService(idpRepo, evtBus, encrypter)))
 
 	// error logs
-	cmdBus.Register(errorLogCreate.CommandType, errorLogCreate.NewCommandHandler(errorLogCreate.NewService(errorLogRepo)))
 
 	// get queries
 	qryBus.Register(userGet.QueryType, userGet.NewQueryHandler(userGet.NewService(userFinder)))
@@ -186,27 +177,29 @@ func RegisterBackoffice(
 	qryBus.Register(idpGet.QueryType, idpGet.NewQueryHandler(idpGet.NewService(idpFinder)))
 	qryBus.Register(userList.QueryType, userList.NewQueryHandler(userList.NewService(userRepo, userTotals)))
 	qryBus.Register(prList.QueryType, prList.NewQueryHandler(prList.NewService(prRepo, subscriptionAuthorizer, prTotals)))
-	qryBus.Register(errorLogList.QueryType, errorLogList.NewQueryHandler(errorLogList.NewService(errorLogRepo)))
-	qryBus.Register(eventLogList.QueryType, eventLogList.NewQueryHandler(eventLogList.NewService(eventLogRepo)))
 	qryBus.Register(clientList.QueryType, clientList.NewQueryHandler(clientList.NewService(clientRepo, subscriptionAuthorizer, clientTotals)))
-	qryBus.Register(subscriptionList.QueryType, subscriptionList.NewQueryHandler(subscriptionList.NewService(subscriptionRepo, subscriptionTotals)))
+	qryBus.Register(subscriptionList.QueryType, subscriptionList.NewQueryHandler(subscriptionList.NewService(subscriptionRepo, subscriptionAuthorizer, subscriptionTotals)))
 
 	// event handlers
-	subsManager.AddInMemorySubscription(event2.NewInMemorySubscriber[backoffice.ClientCreated](clientEventHandlers.NewIncrementClientTotalsOnClientCreated(clientTotals).Handle))
-	subsManager.AddInMemorySubscription(event2.NewInMemorySubscriber[backoffice.ClientDeleted](clientEventHandlers.NewDecrementClientTotalsOnClientDeleted(clientTotals).Handle))
+	RegisterInMemorySubscriber(subscriberRegistry, event2.NewInMemorySubscriber[backoffice.ClientCreated](
+		"increment-client-totals", clientEventHandlers.NewIncrementClientTotalsOnClientCreated(clientTotals, uow).Handle))
+	RegisterInMemorySubscriber(subscriberRegistry, event2.NewInMemorySubscriber[backoffice.ClientDeleted](
+		"decrement-client-totals", clientEventHandlers.NewDecrementClientTotalsOnClientDeleted(clientTotals, uow).Handle))
 
-	subsManager.AddInMemorySubscription(event2.NewInMemorySubscriber[backoffice.ProtectedResourceCreated](
-		prEventHandlers.NewIncrementProtectedResourceTotalsOnProtectedResourceCreated(prTotals).Handle))
-	subsManager.AddInMemorySubscription(event2.NewInMemorySubscriber[backoffice.ProtectedResourceDeleted](
-		prEventHandlers.NewDecrementProtectedResourceTotalsOnProtectedResourceDeleted(prTotals).Handle))
+	RegisterInMemorySubscriber(subscriberRegistry, event2.NewInMemorySubscriber[backoffice.ProtectedResourceCreated](
+		"increment-protected-resource-totals", prEventHandlers.NewIncrementProtectedResourceTotalsOnProtectedResourceCreated(prTotals, uow).Handle))
+	RegisterInMemorySubscriber(subscriberRegistry, event2.NewInMemorySubscriber[backoffice.ProtectedResourceDeleted](
+		"decrement-protected-resource-totals", prEventHandlers.NewDecrementProtectedResourceTotalsOnProtectedResourceDeleted(prTotals, uow).Handle))
 
-	subsManager.AddInMemorySubscription(event2.NewInMemorySubscriber[backoffice.UserCreated](userEventHandlers.NewIncrementUserTotalOnUserCreated(userTotals).Handle))
-	subsManager.AddInMemorySubscription(event2.NewInMemorySubscriber[backoffice.UserDeleted](userEventHandlers.NewDecrementUserTotalOnUserDeleted(userTotals).Handle))
+	RegisterInMemorySubscriber(subscriberRegistry, event2.NewInMemorySubscriber[backoffice.UserCreated](
+		"increment-user-totals", userEventHandlers.NewIncrementUserTotalOnUserCreated(userTotals, userRepo).Handle))
+	RegisterInMemorySubscriber(subscriberRegistry, event2.NewInMemorySubscriber[backoffice.UserDeleted](
+		"decrement-user-totals", userEventHandlers.NewDecrementUserTotalOnUserDeleted(userTotals).Handle))
 
-	subsManager.AddInMemorySubscription(event2.NewInMemorySubscriber[backoffice.SubscriptionCreated](
-		subscriptionEventHandlers.NewIncrementSubscriptionTotalOnSubscriptionCreated(subscriptionTotals).Handle))
-	subsManager.AddInMemorySubscription(event2.NewInMemorySubscriber[backoffice.SubscriptionDeleted](
-		subscriptionEventHandlers.NewDecrementSubscriptionTotalOnSubscriptionDeleted(subscriptionTotals).Handle))
+	RegisterInMemorySubscriber(subscriberRegistry, event2.NewInMemorySubscriber[backoffice.SubscriptionCreated](
+		"increment-subscription-totals", subscriptionEventHandlers.NewIncrementSubscriptionTotalOnSubscriptionCreated(subscriptionTotals).Handle))
+	RegisterInMemorySubscriber(subscriberRegistry, event2.NewInMemorySubscriber[backoffice.SubscriptionDeleted](
+		"decrement-subscription-totals", subscriptionEventHandlers.NewDecrementSubscriptionTotalOnSubscriptionDeleted(subscriptionTotals).Handle))
 
 	addKeyHandler := clientEventHandlers.NewAddKeyOnClientAssertionKeyCreatedEventHandler(clientRepo)
 	addSecretHandler := clientEventHandlers.NewAddSecretOnClientSecretCreatedEventHandler(clientRepo)
@@ -220,18 +213,18 @@ func RegisterBackoffice(
 	deleteResourcesOnSubscriptionDeleted := prEventHandlers.NewSoftDeleteProtectedResourcesOnSubscriptionDeletedEventHandler(prRepo, evtBus)
 	subscriptionMemberProjection := subscriptionEventHandlers.NewMemberProjectionHandler(pool)
 
-	subsManager.AddInMemorySubscription(event2.NewInMemorySubscriber[security.ClientAssertionKeyCreated](addKeyHandler.Handle))
-	subsManager.AddInMemorySubscription(event2.NewInMemorySubscriber[security.ClientSecretCreated](addSecretHandler.Handle))
-	subsManager.AddInMemorySubscription(event2.NewInMemorySubscriber[backoffice.ScopeClientAdded](addAllowedScopeHandler.Handle))
-	subsManager.AddInMemorySubscription(event2.NewInMemorySubscriber[backoffice.ScopeClientRemoved](removeAllowedScopeHandler.Handle))
-	subsManager.AddInMemorySubscription(event2.NewInMemorySubscriber[backoffice.ScopeCreated](addScopeIdOnScopeCreated.Handle))
-	subsManager.AddInMemorySubscription(event2.NewInMemorySubscriber[backoffice.ScopeDeleted](removeScopeIdOnScopeDeleted.Handle))
-	subsManager.AddInMemorySubscription(event2.NewInMemorySubscriber[backoffice.ClientDeleted](removeClientFromScopesOnClientDeleted.Handle))
-	subsManager.AddInMemorySubscription(event2.NewInMemorySubscriber[backoffice.ProtectedResourceDeleted](deleteScopesOnPRDeleted.Handle))
-	subsManager.AddInMemorySubscription(event2.NewInMemorySubscriber[backoffice.SubscriptionDeleted](deleteClientsOnSubscriptionDeleted.Handle))
-	subsManager.AddInMemorySubscription(event2.NewInMemorySubscriber[backoffice.SubscriptionDeleted](deleteResourcesOnSubscriptionDeleted.Handle))
-	subsManager.AddInMemorySubscription(event2.NewInMemorySubscriber[backoffice.SubscriptionMemberAdded](subscriptionMemberProjection.Add))
-	subsManager.AddInMemorySubscription(event2.NewInMemorySubscriber[backoffice.SubscriptionMemberRemoved](subscriptionMemberProjection.Remove))
+	RegisterInMemorySubscriber(subscriberRegistry, event2.NewInMemorySubscriber[security.ClientAssertionKeyCreated]("add-assertion-key-to-client", addKeyHandler.Handle))
+	RegisterInMemorySubscriber(subscriberRegistry, event2.NewInMemorySubscriber[security.ClientSecretCreated]("add-secret-to-client", addSecretHandler.Handle))
+	RegisterInMemorySubscriber(subscriberRegistry, event2.NewInMemorySubscriber[backoffice.ScopeClientAdded]("add-allowed-scope", addAllowedScopeHandler.Handle))
+	RegisterInMemorySubscriber(subscriberRegistry, event2.NewInMemorySubscriber[backoffice.ScopeClientRemoved]("remove-allowed-scope", removeAllowedScopeHandler.Handle))
+	RegisterInMemorySubscriber(subscriberRegistry, event2.NewInMemorySubscriber[backoffice.ScopeCreated]("add-scope-to-resource", addScopeIdOnScopeCreated.Handle))
+	RegisterInMemorySubscriber(subscriberRegistry, event2.NewInMemorySubscriber[backoffice.ScopeDeleted]("remove-scope-from-resource", removeScopeIdOnScopeDeleted.Handle))
+	RegisterInMemorySubscriber(subscriberRegistry, event2.NewInMemorySubscriber[backoffice.ClientDeleted]("remove-client-from-scopes", removeClientFromScopesOnClientDeleted.Handle))
+	RegisterInMemorySubscriber(subscriberRegistry, event2.NewInMemorySubscriber[backoffice.ProtectedResourceDeleted]("delete-resource-scopes", deleteScopesOnPRDeleted.Handle))
+	RegisterInMemorySubscriber(subscriberRegistry, event2.NewInMemorySubscriber[backoffice.SubscriptionDeleted]("delete-subscription-clients", deleteClientsOnSubscriptionDeleted.Handle))
+	RegisterInMemorySubscriber(subscriberRegistry, event2.NewInMemorySubscriber[backoffice.SubscriptionDeleted]("delete-subscription-resources", deleteResourcesOnSubscriptionDeleted.Handle))
+	RegisterInMemorySubscriber(subscriberRegistry, event2.NewInMemorySubscriber[backoffice.SubscriptionMemberAdded]("project-member-added", subscriptionMemberProjection.Add))
+	RegisterInMemorySubscriber(subscriberRegistry, event2.NewInMemorySubscriber[backoffice.SubscriptionMemberRemoved]("project-member-removed", subscriptionMemberProjection.Remove))
 
 	idpConfigRepo := authInfra.NewPostgresIdpConfigRepository(pool)
 

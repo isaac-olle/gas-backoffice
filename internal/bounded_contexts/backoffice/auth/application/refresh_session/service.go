@@ -80,7 +80,9 @@ func (s *Service) Refresh(ctx context.Context, qry *Query) (any, error) {
 		return nil, app_errors.InternalError(auth.ErrCannotCreateLoginSession).WithCause(err, false)
 	}
 
-	s.eventBus.Publish(ctx, session.PullDomainEvents())
+	if err := s.eventBus.Publish(ctx, session.PullDomainEvents()); err != nil {
+		return nil, app_errors.AddTrace(err)
+	}
 
 	deadlines := session.Deadlines()
 	return Result{

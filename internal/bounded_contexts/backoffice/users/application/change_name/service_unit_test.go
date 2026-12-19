@@ -37,7 +37,10 @@ func (r *changeNameRepository) HardDelete(context.Context, ids.UserId) error { r
 
 type changeNameBus struct{ events int }
 
-func (b *changeNameBus) Publish(_ context.Context, e []event.Event) { b.events += len(e) }
+func (b *changeNameBus) Publish(_ context.Context, e []event.Event) error {
+	b.events += len(e)
+	return nil
+}
 
 func TestChangeName(t *testing.T) {
 	id, adminID, otherID := ids.NewUserId(), ids.NewUserId(), ids.NewUserId()

@@ -13,6 +13,10 @@ type Repository interface {
 
 // TotalsRepository reconciles and reads the list count projection.
 type TotalsRepository interface {
-	Sync(ctx context.Context, aggregateID string) error
-	ByAuthor(ctx context.Context, authorID ids.UserId) (int64, error)
+	persistance.TotalsRepository
+}
+
+// UserAuthorRepository reads the creator used by the user count.
+type UserAuthorRepository interface {
+	UserAuthor(ctx context.Context, userID string) (string, error)
 }

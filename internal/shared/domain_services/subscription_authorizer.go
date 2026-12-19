@@ -28,16 +28,12 @@ func (SubscriptionAuthorizer) Check(resource SubscriptionOwned, author *vo.UserA
 	return resource.EnsureSubscriptionAccess(author.SubscriptionIDs())
 }
 
-func (SubscriptionAuthorizer) AllowedSubscriptionIDs(author *vo.UserAuthor) ([]string, bool, error) {
+func (SubscriptionAuthorizer) AllowedSubscriptionIDs(author *vo.UserAuthor) ([]ids.SubscriptionId, bool, error) {
 	if author == nil {
 		return nil, false, app_errors.UnauthorizedError("MISSING_AUTHOR")
 	}
 	if author.Role.IsSystemAdministrator() {
 		return nil, true, nil
 	}
-	allowed := make([]string, 0, len(author.Memberships))
-	for _, subscriptionID := range author.SubscriptionIDs() {
-		allowed = append(allowed, subscriptionID.String())
-	}
-	return allowed, false, nil
+	return author.SubscriptionIDs(), false, nil
 }

@@ -42,7 +42,9 @@ func (h *SoftDeleteProtectedResourcesOnSubscriptionDeletedEventHandler) Handle(c
 		if err != nil {
 			return app_errors.InternalError(protected_resources.ErrProtectedResourceNotSaved).WithDescription("failed to soft delete protected resources").WithCause(err, false)
 		}
-		h.eventBus.Publish(ctx, child.PullDomainEvents())
+		if err := h.eventBus.Publish(ctx, child.PullDomainEvents()); err != nil {
+			return app_errors.AddTrace(err)
+		}
 	}
 	return nil
 }

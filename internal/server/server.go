@@ -4,14 +4,15 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"net"
+	"net/http"
+	"os"
+	"time"
+
 	"github.com/isaac-olle/gas-backoffice/internal/shared/app_errors"
 	"github.com/isaac-olle/gas-backoffice/internal/shared/buses/command"
 	"github.com/isaac-olle/gas-backoffice/internal/shared/buses/query"
 	shared_logger "github.com/isaac-olle/gas-backoffice/internal/shared/logger"
-	"net/http"
-	"os"
-	"os/signal"
-	"time"
 
 	"github.com/gin-gonic/gin"
 	"github.com/isaac-olle/gas-backoffice/internal/server/middlewares"
@@ -29,7 +30,6 @@ type Server struct {
 }
 
 func New(
-	ctx context.Context,
 	port int,
 	shutdownTimeout time.Duration,
 	commandBus command.Bus,
@@ -39,7 +39,7 @@ func New(
 	errorManagers []app_errors.ErrorManager,
 	allowedOrigins []string,
 	providers ...RouteProvider,
-) (context.Context, Server) {
+) Server {
 	router := gin.New()
 	router.Use(middlewares.NewGinLogger(os.Stdout))
 	router.Use(gin.RecoveryWithWriter(nil))
@@ -58,7 +58,7 @@ func New(
 
 	srv.registerRoutes(presenter, errorManagers, providers...)
 
-	return serverContext(ctx), srv
+	return srv
 }
 
 func (s *Server) registerRoutes(
@@ -77,7 +77,12 @@ func (s *Server) registerRoutes(
 	}
 }
 
-func (s *Server) Run(ctx context.Context, logger shared_logger.Logger) error {
+func (s *Server) Run(ctx context.Context, logger shared_logger.Logger, serverReady chan<- struct{}) error {
+	listener, err := net.Listen("tcp", s.httpAddr)
+	if err != nil {
+		return fmt.Errorf("listen on %s: %w", s.httpAddr, err)
+	}
+	close(serverReady)
 	logger.Info(
 		"Server running on",
 		shared_logger.Field{Key: "port", Value: s.httpAddr},
@@ -88,29 +93,20 @@ func (s *Server) Run(ctx context.Context, logger shared_logger.Logger) error {
 		Handler: s.engine,
 	}
 
-	go func() {
-		if err := srv.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
-			logger.Fatal(
-				"server shut down",
-				shared_logger.Field{Key: "error", Value: err},
-			)
-		}
-	}()
+	//TODO saber que fa tot aixo
+	serveError := make(chan error, 1)
+	go func() { serveError <- srv.Serve(listener) }()
 
-	<-ctx.Done()
+	select {
+	case err := <-serveError:
+		if !errors.Is(err, http.ErrServerClosed) {
+			return err
+		}
+		return nil
+	case <-ctx.Done():
+	}
 	ctxShutDown, cancel := context.WithTimeout(context.Background(), s.shutdown)
 	defer cancel()
 
 	return srv.Shutdown(ctxShutDown)
-}
-
-func serverContext(ctx context.Context) context.Context {
-	c := make(chan os.Signal, 1)
-	signal.Notify(c, os.Interrupt)
-	ctx, cancel := context.WithCancel(ctx)
-	go func() {
-		<-c
-		cancel()
-	}()
-	return ctx
 }

@@ -42,7 +42,9 @@ func (h *SoftDeleteScopesOnProtectedResourceDeletedEventHandler) Handle(ctx cont
 		if err != nil {
 			return app_errors.InternalError(scopes.ErrScopeNotSaved).WithDescription("failed to soft delete scopes").WithCause(err, false)
 		}
-		h.eventBus.Publish(ctx, child.PullDomainEvents())
+		if err := h.eventBus.Publish(ctx, child.PullDomainEvents()); err != nil {
+			return app_errors.AddTrace(err)
+		}
 	}
 	return nil
 }

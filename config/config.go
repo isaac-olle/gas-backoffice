@@ -100,5 +100,10 @@ func Load() (*Config, error) {
 		return nil, fmt.Errorf("error parsing config.yaml: %w", err)
 	}
 
+	cfg.Security.ClientAssertionAudience = strings.TrimSpace(cfg.Security.ClientAssertionAudience)
+	if cfg.Security.ClientAssertionAudience == "" && cfg.Application.ProtocolUrl != "" {
+		cfg.Security.ClientAssertionAudience = strings.TrimRight(cfg.Application.ProtocolUrl, "/") + "/oidc/token"
+	}
+
 	return cfg, nil
 }

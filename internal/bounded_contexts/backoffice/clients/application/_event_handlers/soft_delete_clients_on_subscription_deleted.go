@@ -42,7 +42,9 @@ func (h *SoftDeleteClientsOnSubscriptionDeletedEventHandler) Handle(ctx context.
 		if err != nil {
 			return app_errors.InternalError(clients.ErrClientNotSaved).WithDescription("failed to soft delete clients").WithCause(err, false)
 		}
-		h.eventBus.Publish(ctx, child.PullDomainEvents())
+		if err := h.eventBus.Publish(ctx, child.PullDomainEvents()); err != nil {
+			return app_errors.AddTrace(err)
+		}
 	}
 	return nil
 }

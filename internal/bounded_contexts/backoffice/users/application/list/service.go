@@ -26,7 +26,7 @@ func (s *Service) List(ctx context.Context, qry *Query) (any, error) {
 	if err != nil {
 		return nil, app_errors.InternalError(users.ErrUsersNotListed).WithCause(err, false)
 	}
-	total, err := s.totals.ByAuthor(ctx, qry.adminId)
+	total, err := s.totals.Total(ctx, "author", qry.adminId.String())
 	if err != nil {
 		return nil, app_errors.InternalError(users.ErrUsersNotListed).WithCause(err, false)
 	}

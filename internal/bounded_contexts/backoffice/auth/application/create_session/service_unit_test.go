@@ -93,7 +93,10 @@ func (r *createSessionRepository) Insert(_ context.Context, session *auth.Sessio
 
 type createSessionBus struct{ events int }
 
-func (b *createSessionBus) Publish(_ context.Context, e []event.Event) { b.events += len(e) }
+func (b *createSessionBus) Publish(_ context.Context, e []event.Event) error {
+	b.events += len(e)
+	return nil
+}
 
 func TestExchange(t *testing.T) {
 	t.Parallel()

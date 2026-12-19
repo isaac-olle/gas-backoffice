@@ -29,7 +29,10 @@ func (r *createIdpRepository) FindByReferenceName(context.Context, string) (*ide
 
 type idpCreateBus struct{ events int }
 
-func (b *idpCreateBus) Publish(_ context.Context, e []event.Event) { b.events += len(e) }
+func (b *idpCreateBus) Publish(_ context.Context, e []event.Event) error {
+	b.events += len(e)
+	return nil
+}
 
 type idpTestEncrypter struct {
 	err   error

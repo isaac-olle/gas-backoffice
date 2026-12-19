@@ -42,7 +42,9 @@ func (h *DisableProtectedResourcesOnUserDeletedEventHandler) Handle(ctx context.
 			return app_errors.InternalError(protected_resources.ErrProtectedResourceNotSaved).
 				WithDescription("failed to disable protected resource of deleted user").WithCause(err, false)
 		}
-		h.eventBus.Publish(ctx, pr.PullDomainEvents())
+		if err := h.eventBus.Publish(ctx, pr.PullDomainEvents()); err != nil {
+			return app_errors.AddTrace(err)
+		}
 	}
 
 	return nil

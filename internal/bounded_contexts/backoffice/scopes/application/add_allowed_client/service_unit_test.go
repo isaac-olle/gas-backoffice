@@ -96,13 +96,9 @@ func TestAddAllowedClient(t *testing.T) {
 			wantCode: scopes.ErrInvalidOwnership,
 		},
 		{
-			desc: "returns ErrScopeNotFound for invalid client id",
+			desc: "rejects invalid client id before looking up the scope",
 			cmd: func(t *testing.T) *add_allowed_client.Command {
 				return aCommand(t, withClientId("not-a-uuid"), withAuthor(authorFor(t, subscriptionId)))
-			},
-			setupRepo: func(repo *scopemocks.MockRepository) {
-				scope, _ := aScope(t, prId, subscriptionId)
-				repo.EXPECT().SearchById(mock.Anything, mock.Anything).Return(scope, nil)
 			},
 			wantCode: scopes.ErrScopeNotFound,
 		},

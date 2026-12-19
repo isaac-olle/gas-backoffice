@@ -3,22 +3,25 @@ package infrastructure
 import (
 	"context"
 
-	"github.com/isaac-olle/gas-backoffice/internal/shared/domain/vo/ids"
 	pg "github.com/isaac-olle/gas-backoffice/internal/shared/persistance/infrastructure"
 )
 
 type PostgresTotalsRepository struct {
-	store *pg.TotalsStore
+	totalsRepository *pg.TotalsRepository
 }
 
-func NewPostgresTotalsRepository(store *pg.TotalsStore) *PostgresTotalsRepository {
-	return &PostgresTotalsRepository{store: store}
+func NewPostgresTotalsRepository(totalsRepository *pg.TotalsRepository) *PostgresTotalsRepository {
+	return &PostgresTotalsRepository{totalsRepository: totalsRepository}
 }
 
-func (r *PostgresTotalsRepository) Sync(ctx context.Context, aggregateID string) error {
-	return r.store.SyncMember(ctx, "users", aggregateID)
+func (r *PostgresTotalsRepository) Increment(ctx context.Context, groupType, groupID string) error {
+	return r.totalsRepository.Increment(ctx, "users", groupType, groupID)
 }
 
-func (r *PostgresTotalsRepository) ByAuthor(ctx context.Context, authorID ids.UserId) (int64, error) {
-	return r.store.ByGroups(ctx, "users", "author", []string{authorID.String()})
+func (r *PostgresTotalsRepository) Decrement(ctx context.Context, groupType, groupID string) error {
+	return r.totalsRepository.Decrement(ctx, "users", groupType, groupID)
+}
+
+func (r *PostgresTotalsRepository) Total(ctx context.Context, groupType, groupID string) (int64, error) {
+	return r.totalsRepository.Total(ctx, "users", groupType, groupID)
 }

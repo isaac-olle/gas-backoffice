@@ -24,9 +24,11 @@ Without Make, run these separate steps in PowerShell:
     go run ./scripts/migrate
     # Continue only if migrations succeeded.
     $env:TEST_POSTGRES_DSN = 'postgresql://gas-backoffice-user:integration-app@127.0.0.1:55432/gas_backoffice?sslmode=disable'
-    go test -tags=integration -run '^TestIntegration' -count=1 -timeout=5m ./... ./internal/bounded_contexts/security/_shared/client_projection/infrastructure ./internal/bounded_contexts/protocol/_shared/infrastructure
+    go test -p 1 -tags=integration -run '^TestIntegration' -count=1 -timeout=5m ./... ./internal/bounded_contexts/security/_shared/client_projection/infrastructure ./internal/bounded_contexts/protocol/_shared/infrastructure
 
 The explicit _shared paths include packages that Go's ./... pattern skips.
+-p 1 runs packages sequentially so outbox consumers in different packages cannot
+pull each other's fixtures from the shared database.
 -count=1 prevents cached test results. Database tests fail if
 TEST_POSTGRES_DSN is missing or the database cannot be reached.
 

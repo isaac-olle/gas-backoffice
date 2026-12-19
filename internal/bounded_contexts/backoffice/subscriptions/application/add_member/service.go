@@ -32,6 +32,5 @@ func (s *Service) Add(ctx context.Context, cmd *Command) error {
 		}
 		return app_errors.InternalError(subscriptions.ErrSubscriptionNotSaved).WithCause(err, false)
 	}
-	s.eventBus.Publish(ctx, a.PullDomainEvents())
-	return nil
+	return app_errors.AddTrace(s.eventBus.Publish(ctx, a.PullDomainEvents()))
 }

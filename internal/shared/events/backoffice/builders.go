@@ -116,6 +116,7 @@ type userDeletedBuilder struct{}
 func NewUserDeletedBuilder() event2.PrimitiveEventBuilder { return &userDeletedBuilder{} }
 func (b *userDeletedBuilder) Build(p *event2.Primitives) (event2.Event, error) {
 	return UserDeleted{
+		AuthorID:  str(p.Data, "author_id"),
 		BaseEvent: event2.FromPrimitivesBase(p),
 	}, nil
 }

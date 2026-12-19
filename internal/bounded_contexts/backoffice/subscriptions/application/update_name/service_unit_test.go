@@ -31,7 +31,10 @@ func (r *updateSubscriptionRepository) List(context.Context, []ids.SubscriptionI
 
 type updateSubscriptionBus struct{ events int }
 
-func (b *updateSubscriptionBus) Publish(_ context.Context, e []event.Event) { b.events += len(e) }
+func (b *updateSubscriptionBus) Publish(_ context.Context, e []event.Event) error {
+	b.events += len(e)
+	return nil
+}
 
 func TestUpdateName(t *testing.T) {
 	subID, owner := ids.NewSubscriptionId(), ids.NewUserId()

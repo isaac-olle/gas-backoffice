@@ -42,7 +42,9 @@ func (h *DisableClientsOnUserDeletedEventHandler) Handle(ctx context.Context, ev
 			return app_errors.InternalError(clients.ErrClientNotSaved).
 				WithDescription("failed to disable client of deleted user").WithCause(err, false)
 		}
-		h.eventBus.Publish(ctx, client.PullDomainEvents())
+		if err := h.eventBus.Publish(ctx, client.PullDomainEvents()); err != nil {
+			return app_errors.AddTrace(err)
+		}
 	}
 
 	return nil

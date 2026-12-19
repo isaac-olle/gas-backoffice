@@ -1,6 +1,6 @@
 # 0006 — Keep the outbox as an outgoing buffer
 
-Status: Accepted
+Status: Superseded by ADR-017
 
 ## Context
 
@@ -8,21 +8,22 @@ The previous design kept an event in the outbox and scheduled another delivery a
 
 ## Decision
 
-1. The outbox supplies one pending event using `FOR UPDATE SKIP LOCKED`. The consumer receives the existing event `Primitives` for row metadata and the original JSON payload. The outbox removes the row when the consumer completes its handling transaction.
-2. The consumer dispatches the event within a savepoint. If decoding or dispatch fails, the consumer rolls back subscriber writes and passes the metadata, original JSON and error to `FailedEventsRepository`. The failed record preserves the payload even if the current consumer cannot decode it.
-3. If the consumer stores a failed event, its failed record and removal from the outbox commit together. The consumer does not automatically reprocess entries in `failed_events`. If it cannot store the failure or complete the transaction, the event remains in the buffer for recovery.
+1. The outbox removes and returns one pending event in a single `DELETE … RETURNING` statement. `FOR UPDATE SKIP LOCKED` prevents concurrent workers from taking the same row.
+2. The repository decodes the JSON and reconstructs the typed event through the builder registry. If either step fails, it reports a corrupt event after the row has been removed. The consumer publishes reconstructed events to the in-memory bus.
+3. The in-memory bus submits subscriber calls to a shared worker pool. The pool limits concurrent subscriber calls and queues pending tasks in memory. The bus retries only the failing subscriber, outside the worker between attempts. Once all subscribers finish, the bus stores any terminal failures for the event through `FailedEventsRepository`. Events and subscribers can complete in a different order from the one in which they were scheduled.
+4. If a subscriber fails, writes from other subscribers stay committed. A crash after the event is removed, or a failure to write the failed record, can lose the event. The bus does not automatically reprocess entries in `failed_events`.
 
 ## Alternatives considered
 
 - Keeping failed events on a timed retry schedule in the outbox mixes the two responsibilities and leaves permanent failures in the outgoing buffer.
-- Removing the event before the consumer stores it creates a crash window in which the full event can be lost.
+- Wrapping the delivery in a database transaction would keep the event available on rollback, at the cost of coupling the queue and subscriber writes.
 
 ## Consequences
 
-The outbox stores outgoing work. The failed-events repository stores the complete failed message and the error for investigation. This replaces the retry schedule and attempt tracking from [ADR-003](0003-acknowledge-outbox-events-after-delivery.md). The successful-delivery transaction and source of truth for login authorization described there still apply.
+The outbox stores outgoing work. The failed-events repository stores the complete failed message and the error for investigation. This replaces the retry schedule, attempt tracking and delivery transaction from [ADR-003](0003-acknowledge-outbox-events-after-delivery.md). Its source of truth for login authorization still applies.
 
 Apply the `failed_events` migration before running the consumer. The new design removes the uncommitted `outbox_retry` migration from the source tree.
 
 ## Verification
 
-`golangci-lint run ./...` and `go test ./...` passed. The PostgreSQL integration test for rolling back subscriber writes and saving the original failure payload atomically with outbox removal compiles. Running the test requires a migrated PostgreSQL database.
+The PostgreSQL integration test covers storage of the failed event primitives and checks that earlier subscriber writes stay committed. Running it requires a migrated PostgreSQL database.

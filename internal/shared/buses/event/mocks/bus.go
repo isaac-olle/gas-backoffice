@@ -39,9 +39,15 @@ func (_m *MockBus) EXPECT() *MockBus_Expecter {
 }
 
 // Publish provides a mock function for the type MockBus
-func (_mock *MockBus) Publish(context1 context.Context, events []event.Event) {
-	_mock.Called(context1, events)
-	return
+func (_mock *MockBus) Publish(context1 context.Context, events []event.Event) error {
+	ret := _mock.Called(context1, events)
+	if len(ret) == 0 {
+		return nil
+	}
+	if fn, ok := ret.Get(0).(func(context.Context, []event.Event) error); ok {
+		return fn(context1, events)
+	}
+	return ret.Error(0)
 }
 
 // MockBus_Publish_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'Publish'
@@ -74,12 +80,16 @@ func (_c *MockBus_Publish_Call) Run(run func(context1 context.Context, events []
 	return _c
 }
 
-func (_c *MockBus_Publish_Call) Return() *MockBus_Publish_Call {
-	_c.Call.Return()
+func (_c *MockBus_Publish_Call) Return(err ...error) *MockBus_Publish_Call {
+	if len(err) == 0 {
+		_c.Call.Return(nil)
+	} else {
+		_c.Call.Return(err[0])
+	}
 	return _c
 }
 
-func (_c *MockBus_Publish_Call) RunAndReturn(run func(context1 context.Context, events []event.Event)) *MockBus_Publish_Call {
-	_c.Run(run)
+func (_c *MockBus_Publish_Call) RunAndReturn(run func(context1 context.Context, events []event.Event) error) *MockBus_Publish_Call {
+	_c.Call.Return(run)
 	return _c
 }

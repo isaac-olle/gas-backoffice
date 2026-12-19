@@ -13,7 +13,7 @@ type PrimitiveEventBuilder interface {
 }
 
 // BuilderRegistry maps event types to their builders.
-// Used by the outbox consumer to reconstruct typed events before dispatching to subscribers.
+// Used by the outbox repository to reconstruct typed events on read.
 type BuilderRegistry struct {
 	builders map[Type]PrimitiveEventBuilder
 }

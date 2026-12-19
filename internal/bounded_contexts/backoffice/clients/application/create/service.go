@@ -43,6 +43,5 @@ func (s *Service) Create(ctx context.Context, cmd *Command) error {
 			WithDescription("failed to save client").WithCause(err, false)
 	}
 
-	s.eventBus.Publish(ctx, client.PullDomainEvents())
-	return nil
+	return app_errors.AddTrace(s.eventBus.Publish(ctx, client.PullDomainEvents()))
 }

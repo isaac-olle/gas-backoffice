@@ -8,13 +8,18 @@ import (
 )
 
 type IncrementUserTotalOnUserCreated struct {
-	totals users.TotalsRepository
+	totals  users.TotalsRepository
+	authors users.UserAuthorRepository
 }
 
-func NewIncrementUserTotalOnUserCreated(totals users.TotalsRepository) *IncrementUserTotalOnUserCreated {
-	return &IncrementUserTotalOnUserCreated{totals: totals}
+func NewIncrementUserTotalOnUserCreated(totals users.TotalsRepository, authors users.UserAuthorRepository) *IncrementUserTotalOnUserCreated {
+	return &IncrementUserTotalOnUserCreated{totals: totals, authors: authors}
 }
 
 func (h *IncrementUserTotalOnUserCreated) Handle(ctx context.Context, e backoffice.UserCreated) error {
-	return h.totals.Sync(ctx, e.AggregateID())
+	authorID, err := h.authors.UserAuthor(ctx, e.AggregateID())
+	if err != nil {
+		return err
+	}
+	return h.totals.Increment(ctx, "author", authorID)
 }

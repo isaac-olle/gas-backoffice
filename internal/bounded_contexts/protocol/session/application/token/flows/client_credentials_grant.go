@@ -82,8 +82,7 @@ func (h *ClientCredentialsGrantHandler) Execute(ctx context.Context, req token.R
 				WithDescription("failed to save client credentials session").WithCause(err, false)
 		}
 
-		h.eventBus.Publish(ctx, ccSess.PullDomainEvents())
-		return nil
+		return app_errors.AddTrace(h.eventBus.Publish(ctx, ccSess.PullDomainEvents()))
 	}); err != nil {
 		return nil, app_errors.AddTrace(err)
 	}

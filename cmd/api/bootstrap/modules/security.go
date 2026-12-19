@@ -33,7 +33,7 @@ func RegisterSecurity(
 	cmdBus command.Bus,
 	qryBus query.Bus,
 	evtBus event2.Bus,
-	subsManager *SubscriptionManager,
+	subscriberRegistry event2.SubscriberRegistry,
 	encrypter persistance.Encrypter,
 	clientAssertionAudience string,
 ) {
@@ -80,11 +80,11 @@ func RegisterSecurity(
 	qryBus.Register(verifyJwt.QueryType, verifyJwt.NewQueryHandler(verifyJwt.NewService(keyPairFinder, keyPairTokenVerifier, keyPairJwtDecoder)))
 
 	createKeyPairOnPRCreated := keyPairEventHandlers.NewCreateKeyPairOnProtectedResourceCreatedEventHandler(keyPairRepo, createKeyPairService)
-	subsManager.AddInMemorySubscription(event2.NewInMemorySubscriber[backofficeEvents.ProtectedResourceCreated](createKeyPairOnPRCreated.Handle))
+	RegisterInMemorySubscriber(subscriberRegistry, event2.NewInMemorySubscriber[backofficeEvents.ProtectedResourceCreated]("create-resource-key-pair", createKeyPairOnPRCreated.Handle))
 	deleteKeyPairs := keyPairEventHandlers.NewSoftDeleteKeyPairsOnProtectedResourceDeletedEventHandler(keyPairRepo, evtBus)
 	deleteSecrets := clientSecretEventHandlers.NewSoftDeleteClientSecretsOnClientDeletedEventHandler(clientSecretRepo, evtBus)
 	deleteAssertionKeys := clientAssertionKeyEventHandlers.NewSoftDeleteClientAssertionKeysOnClientDeletedEventHandler(clientAssertionKeyRepo, evtBus)
-	subsManager.AddInMemorySubscription(event2.NewInMemorySubscriber[backofficeEvents.ProtectedResourceDeleted](deleteKeyPairs.Handle))
-	subsManager.AddInMemorySubscription(event2.NewInMemorySubscriber[backofficeEvents.ClientDeleted](deleteSecrets.Handle))
-	subsManager.AddInMemorySubscription(event2.NewInMemorySubscriber[backofficeEvents.ClientDeleted](deleteAssertionKeys.Handle))
+	RegisterInMemorySubscriber(subscriberRegistry, event2.NewInMemorySubscriber[backofficeEvents.ProtectedResourceDeleted]("delete-resource-key-pairs", deleteKeyPairs.Handle))
+	RegisterInMemorySubscriber(subscriberRegistry, event2.NewInMemorySubscriber[backofficeEvents.ClientDeleted]("delete-client-secrets", deleteSecrets.Handle))
+	RegisterInMemorySubscriber(subscriberRegistry, event2.NewInMemorySubscriber[backofficeEvents.ClientDeleted]("delete-client-assertion-keys", deleteAssertionKeys.Handle))
 }

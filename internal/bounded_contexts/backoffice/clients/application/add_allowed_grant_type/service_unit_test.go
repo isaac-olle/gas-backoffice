@@ -44,7 +44,10 @@ func (r *grantTypeRepository) HardDelete(context.Context, ids.ClientId) error { 
 
 type grantTypeBus struct{ events int }
 
-func (b *grantTypeBus) Publish(_ context.Context, e []event.Event) { b.events += len(e) }
+func (b *grantTypeBus) Publish(_ context.Context, e []event.Event) error {
+	b.events += len(e)
+	return nil
+}
 
 func TestAdd(t *testing.T) {
 	clientID, subscriptionID, adminID := ids.NewClientId(), ids.NewSubscriptionId(), ids.NewUserId()

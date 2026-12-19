@@ -30,7 +30,7 @@ const idpStateTTL = 10 * time.Minute
 
 func RegisterProtocol(
 	pool *pgxpool.Pool, qryBus query.Bus, evtBus event2.Bus,
-	subsManager *SubscriptionManager, encrypter persistance.Encrypter, uow persistance.UnitOfWork,
+	subscriberRegistry event2.SubscriberRegistry, encrypter persistance.Encrypter, uow persistance.UnitOfWork,
 ) (*authorize.Service, *token.Service, *authenticate_client.Service, *create_session.Service, *getJwks.Service, *domain_services.AuthorizationCodeSessionFinder) {
 	sessionRepo := sessionPersistance.NewRequestCachedSessionRepository(
 		sessionPersistance.NewPostgresAuthorizationCodeSessionRepository(pool, encrypter),

@@ -41,12 +41,12 @@ func TestIntegrationClientTotalsAndPagination(t *testing.T) {
 		first, second, firstSubscription, secondSubscription)
 	require.NoError(t, err)
 
-	totals := infrastructure.NewPostgresTotalsRepository(pg.NewTotalsStore(pool))
-	created := handlers.NewIncrementClientTotalsOnClientCreated(totals)
-	deleted := handlers.NewDecrementClientTotalsOnClientDeleted(totals)
+	totals := infrastructure.NewPostgresTotalsRepository(pg.NewTotalsRepository(pool))
+	uow := pg.NewPostgresUnitOfWork(pool)
+	created := handlers.NewIncrementClientTotalsOnClientCreated(totals, uow)
+	deleted := handlers.NewDecrementClientTotalsOnClientDeleted(totals, uow)
 	firstCreated := backoffice.NewClientCreated(first, "Same", firstSubscription)
 	secondCreated := backoffice.NewClientCreated(second, "Same", secondSubscription)
-	require.NoError(t, created.Handle(ctx, firstCreated))
 	require.NoError(t, created.Handle(ctx, firstCreated))
 	require.NoError(t, created.Handle(ctx, secondCreated))
 
@@ -80,8 +80,6 @@ func TestIntegrationClientTotalsAndPagination(t *testing.T) {
 	require.NoError(t, clientRepo.SoftDelete(ctx, firstID))
 	firstDeleted := backoffice.NewClientDeleted(first, firstSubscription)
 	require.NoError(t, deleted.Handle(ctx, firstDeleted))
-	require.NoError(t, deleted.Handle(ctx, firstDeleted))
-	require.NoError(t, created.Handle(ctx, firstCreated))
 	checkTotal(0, firstSubscription)
 	checkTotal(1, firstSubscription, secondSubscription)
 }

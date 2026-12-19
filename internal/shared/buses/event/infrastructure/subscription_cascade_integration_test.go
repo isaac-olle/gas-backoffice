@@ -17,9 +17,10 @@ import (
 	keyPairInfra "github.com/isaac-olle/gas-backoffice/internal/bounded_contexts/security/key_pairs/infrastructure"
 	commandinfra "github.com/isaac-olle/gas-backoffice/internal/shared/buses/command/infrastructure"
 	"github.com/isaac-olle/gas-backoffice/internal/shared/buses/event"
-	"github.com/isaac-olle/gas-backoffice/internal/shared/buses/event/application/audit"
 	"github.com/isaac-olle/gas-backoffice/internal/shared/buses/event/application/outbox"
 	"github.com/isaac-olle/gas-backoffice/internal/shared/buses/event/infrastructure"
+	"github.com/isaac-olle/gas-backoffice/internal/shared/buses/event/infrastructure/failover_strategies"
+	eventPersistance "github.com/isaac-olle/gas-backoffice/internal/shared/buses/event/infrastructure/persistance"
 	queryinfra "github.com/isaac-olle/gas-backoffice/internal/shared/buses/query/infrastructure"
 	"github.com/isaac-olle/gas-backoffice/internal/shared/domain/vo"
 	"github.com/isaac-olle/gas-backoffice/internal/shared/domain/vo/ids"
@@ -28,6 +29,7 @@ import (
 	"github.com/isaac-olle/gas-backoffice/internal/shared/logger"
 	"github.com/isaac-olle/gas-backoffice/internal/shared/persistance"
 	pg "github.com/isaac-olle/gas-backoffice/internal/shared/persistance/infrastructure"
+	"github.com/isaac-olle/gas-backoffice/internal/shared/workers"
 	"github.com/isaac-olle/gas-backoffice/test/integrationtest"
 	"github.com/stretchr/testify/require"
 )
@@ -85,20 +87,20 @@ func TestIntegrationSubscriptionDeletionCascadesThroughOutbox(t *testing.T) {
 	require.NoError(t, keyPairInfra.NewPostgresKeyPairRepository(pool, encrypter).Insert(ctx, keyPair))
 
 	log := logger.DummyLogger{}
-	repo := infrastructure.NewOutboxRepository(pool)
-	eventBus := outbox.NewEventBus(repo, log)
-	subs := modules.NewSubscriptionManager()
-	subs.AddInMemorySubscription(audit.NewSubscriber(infrastructure.NewPostgresAuditRepository(pool)))
-	commands := commandinfra.NewTransactionalCommandBus(commandinfra.NewCommandBus(), pg.NewPostgresUnitOfWork(pool))
-	queries := queryinfra.NewQueryBus()
-	sessionStore := authInfra.NewPostgresSessionRepository(pool, encrypter)
-	modules.RegisterBackoffice(pool, commands, queries, eventBus, subs, encrypter, sessionStore, "", "", "", "", "", "", "")
-	modules.RegisterSecurity(pool, commands, queries, eventBus, subs, encrypter, "https://gas.example/oidc/token")
 	registry := event.NewBuilderRegistry()
 	modules.RegisterEventBuilders(registry)
-	failedEvents := infrastructure.NewPostgresFailedEventsRepository(pool)
-	consumer := infrastructure.NewOutboxConsumer(repo, failedEvents, subs.Build(), registry, time.Second, log)
-
+	repo := eventPersistance.NewOutboxRepository(pool, registry)
+	eventBus := infrastructure.NewEventBus(repo, log)
+	subs := infrastructure.NewInMemorySubscriberRegistry()
+	uow := pg.NewPostgresUnitOfWork(pool)
+	commands := commandinfra.NewTransactionalCommandBus(commandinfra.NewCommandBus(), uow)
+	queries := queryinfra.NewQueryBus()
+	totalsRepository := pg.NewTotalsRepository(pool)
+	modules.RegisterBackofficeLogs(pool, totalsRepository, commandinfra.NewCommandBus(), queries, subs, uow, log)
+	sessionStore := authInfra.NewPostgresSessionRepository(pool, encrypter)
+	modules.RegisterBackoffice(pool, totalsRepository, commands, queries, eventBus, subs, encrypter, sessionStore, uow, "", "", "", "", "", "", "")
+	modules.RegisterSecurity(pool, commands, queries, eventBus, subs, encrypter, "https://gas.example/oidc/token")
+	failedEvents := eventPersistance.NewPostgresFailedEventsRepository(pool, registry)
 	author, err := vo.NewUserAuthorFromString(owner, owner, vo.SystemAdministratorRole)
 	require.NoError(t, err)
 	require.NoError(t, commands.Dispatch(vo.WithAuthor(ctx, author), deleteSubscription.NewCommand(subscriptionID, author)))
@@ -106,8 +108,18 @@ func TestIntegrationSubscriptionDeletionCascadesThroughOutbox(t *testing.T) {
 	lateClient, err := clients.NewClient(ids.NewClientId(), "Late Client", clients.NewOwnership(subscriptionID), nil, nil, false, false)
 	require.NoError(t, err)
 	require.ErrorIs(t, clientinfra.NewPostgresClientRepository(pool).Insert(ctx, lateClient), persistance.ErrParentUnavailable)
-	consumer.Poll(ctx)
-	consumer.Poll(ctx)
+	// Each round waits for its handlers before claiming the next level of the cascade.
+	for range 3 {
+		finalFailover := failover_strategies.NewFinalFailover(log)
+		sender := infrastructure.NewInMemorySubscriberSender(workers.NewPool(10))
+		failover := failover_strategies.NewRetry(0, 0,
+			eventPersistance.NewPostgresSubscriberErrorsRepository(pool), subs, sender,
+			failover_strategies.NewSaveFailed(failedEvents), finalFailover)
+		bus := infrastructure.NewInMemoryEventBus(subs, sender, failover, finalFailover)
+		consumer := outbox.NewOutboxConsumer(ctx, repo, bus, nil, time.Second, 100, log)
+		require.NoError(t, consumer.Poll(ctx))
+		require.NoError(t, bus.GracefulStop(ctx))
+	}
 
 	for _, row := range append(children, cascadeRow{"backoffice.subscriptions", rawSubscription, backoffice.SubscriptionDeletedType}) {
 		var deleted bool

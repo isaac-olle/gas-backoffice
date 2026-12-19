@@ -60,6 +60,16 @@ func TestCreate(t *testing.T) {
 		bus.AssertNotCalled(t, "Publish", mock.Anything, mock.Anything)
 	})
 
+	t.Run("returns a publish failure to the command transaction", func(t *testing.T) {
+		t.Parallel()
+		repo, bus := newMocks(t)
+		publishErr := fmt.Errorf("outbox unavailable")
+		repo.EXPECT().Matching(mock.Anything, mock.Anything).Return(nil, nil)
+		repo.EXPECT().Insert(mock.Anything, mock.Anything).Return(nil)
+		bus.EXPECT().Publish(mock.Anything, mock.Anything).Return(publishErr)
+		require.ErrorIs(t, newService(t, repo, bus).Create(t.Context(), aCommand(t)), publishErr)
+	})
+
 	errCases := []struct {
 		desc      string
 		cmd       func(t *testing.T) *create.Command

@@ -38,7 +38,10 @@ func (r *createUserRepository) HardDelete(context.Context, ids.UserId) error { r
 
 type createUserBus struct{ published int }
 
-func (b *createUserBus) Publish(context.Context, []event.Event) { b.published++ }
+func (b *createUserBus) Publish(context.Context, []event.Event) error {
+	b.published++
+	return nil
+}
 
 func TestCreate(t *testing.T) {
 	tests := []struct {

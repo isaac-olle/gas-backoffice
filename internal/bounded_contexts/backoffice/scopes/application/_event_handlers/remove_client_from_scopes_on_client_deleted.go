@@ -41,7 +41,9 @@ func (h *RemoveClientFromScopesOnClientDeletedEventHandler) Handle(ctx context.C
 			return app_errors.InternalError(scopes.ErrScopeNotSaved).
 				WithDescription("failed to remove deleted client from scope").WithCause(err, false)
 		}
-		h.eventBus.Publish(ctx, scope.PullDomainEvents())
+		if err := h.eventBus.Publish(ctx, scope.PullDomainEvents()); err != nil {
+			return app_errors.AddTrace(err)
+		}
 	}
 
 	return nil
