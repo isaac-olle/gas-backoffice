@@ -6,7 +6,8 @@ description: Write or update an Architecture Decision Record for gas-backoffice 
 # Writing an ADR for gas-backoffice
 
 ADRs live in `docs/adr/`. Write them in English, even when the user speaks Catalan, and explain what you
-wrote to the user in their language. An ADR explains **why**; the code says what.
+wrote to the user in their language. The code says what; the ADR must make the reasoning behind the choice
+clear enough that a future reader can understand why this direction was chosen over the others.
 
 ## Decide first: new ADR or follow-up
 
@@ -41,15 +42,24 @@ Status: Proposed | Accepted
 
 ## Context
 What was wrong or missing, with numbers or a real example. Name the causes you found, not only the symptom.
+Explain the constraints and goals that matter to the decision (for example consistency, latency, complexity,
+security boundary, operational cost, or compatibility). Separate observed facts from assumptions.
 
 ## Decision
-What is decided, numbered, in order of importance. Give the reason for each item ("Why:").
+What is decided, numbered, in order of importance. For each item, state the reason and the criterion it
+serves ("Why:"). Explain the causal link: how this choice addresses the problem and why it fits the stated
+constraints. Do not leave the reader to infer the rationale from the implementation description.
 
 ## Alternatives considered
-What was rejected and why, including the cheaper options.
+What was rejected and why, including the status quo and simpler or cheaper options. Compare meaningful
+alternatives against the same criteria used for the decision. For each one, say its benefit, its cost or risk,
+and the specific reason it was not chosen. If an option was not investigated, say so; do not invent evidence
+or imply an exhaustive evaluation.
 
 ## Consequences
-What gets better, what gets worse (cost, risk, behavior change), what migration or data change it needs.
+What gets better and what gets worse (cost, risk, behavior change), why those trade-offs are acceptable,
+and what migration or data change is needed. Call out new operational burden and failure modes, not only
+implementation work.
 
 ## Plan            (Proposed only)
 ## Verification    (Accepted: how it was checked, with the real result)
@@ -57,9 +67,21 @@ What gets better, what gets worse (cost, risk, behavior change), what migration 
 ```
 
 Keep it concise. Link code with relative paths such as `[scope.go](../../internal/...)` only when it helps.
+Concise does not mean omitting the reasoning. Prefer a short, concrete comparison over a decision with no
+alternatives or a generic statement such as "this is simpler" without saying what becomes simpler and what
+cost that creates.
 
 ## What makes an ADR here good
 
+- **Make the choice explainable.** A reader should be able to answer: what problem forced a decision, which
+  options were genuinely available, what criteria mattered, why the chosen option won, and what cost it
+  accepts. If the ADR only describes the final design, it is incomplete.
+- **Show the trade-off, not just the preference.** Explain why the chosen direction is better for this
+  project's constraints, not universally better. Name what the rejected option would have done well and
+  where it would fail or cost more in this case.
+- **Keep rationale close to decisions.** Give each important decision its own "Why" explanation, and make
+  the alternatives section reinforce those reasons. Avoid a detached rationale paragraph that does not map
+  to the numbered decisions.
 - **Evidence over opinion.** Measure before you argue: count the queries a request makes, read the SQL,
   run the flow. Say where each number came from. A claim you did not check is written as "not verified".
 - **Name the conscious exceptions.** This project records deliberate deviations (a read cache on the parent,
@@ -73,6 +95,17 @@ Keep it concise. Link code with relative paths such as `[scope.go](../../interna
 - **Respect the project rules.** Read `AGENTS.md`. If the decision creates a rule, add one line there.
 - **Do not decide for the user.** If a choice is theirs (a trade-off between safety and simplicity, say),
   record both options and ask; do not write one as decided.
+
+Before calling an ADR complete, review it against these questions:
+
+1. Is the underlying problem and its cause concrete?
+2. Are the decision criteria explicit and tied to project constraints?
+3. Does every major decision explain why it was chosen?
+4. Are realistic alternatives, including keeping the current behavior, compared fairly?
+5. Are the accepted costs, risks, and follow-up work visible?
+
+If the available evidence does not support a clear choice, write the ADR as `Proposed` and identify the
+open trade-off. Do not turn missing analysis into a confident-sounding rationale.
 
 ## After writing
 

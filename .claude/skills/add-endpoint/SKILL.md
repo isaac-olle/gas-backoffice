@@ -1,92 +1,36 @@
 ---
 name: add-endpoint
-description: >
-  Adds a new HTTP endpoint to the gas-backoffice project. Use whenever the user asks to add
-  a new route, endpoint, or HTTP operation — e.g. "afegeix un endpoint per X", "vull un GET de Y",
-  "fes la ruta per Z". Covers: handler, route registration, Postman collection, and db_seed scopes.
+description: Add or change an HTTP endpoint in gas-backoffice, including its application use case, handler, bounded-context route provider, authorization, and affected API examples.
 ---
 
-# add-endpoint — Checklist
+# Add an endpoint
 
-When adding a new endpoint, always do ALL of these steps in order.
+Use this skill when adding an HTTP route or changing an endpoint's method, path, request, response, or access rules. First establish which bounded context and module own the operation, who calls it, and the intended HTTP contract. Follow a neighboring endpoint through handler, application use case, bootstrap, and tests before choosing the implementation.
 
-## 1. Handler
+## Define the contract and operation
 
-Create `internal/server/handlers/<aggregate>/my_action.go`:
+- Follow the endpoint path and HTTP method conventions in [AGENTS.md](../../../AGENTS.md). Data API paths use `/v1`. Existing resources are addressed by their own IDs. Creation of backoffice resources uses client-generated IDs and a `PUT` path that includes its parent context. Protocol paths follow their protocol.
+- Keep requests and responses compatible with existing consumers unless the requested change explicitly changes the contract. Use snake_case JSON for project-defined API data.
+- For backoffice configuration operations, route writes through a command and reads through a query. Preserve protocol exchange semantics when a standard requires a single operation to change state and return a result. Read [create-use-case](../create-use-case/SKILL.md) when implementing the application operation.
+- Keep authorization decisions in the application policy and domain behavior so the use case remains protected for callers beyond HTTP. Route middleware provides the route's authentication, role, subscription, and path-ID gates. Read [tenancy-boundary](../tenancy-boundary/SKILL.md) when tenant ownership or membership affects access.
 
-```go
-package <aggregate>
+## Implement the handler
 
-type MyActionHandler struct { ... }
+Create one handler per action in the owning aggregate's handler package. Follow the existing handler template with `Execute`, `Success`, and `Default`, and dispatch through the injected `CommandExecutor` or query bus. Keep HTTP parsing and response formatting in the handler. Read path IDs from the typed context accessors injected into the handler. Do not duplicate use-case decisions in the handler.
 
-func NewMyActionHandler(...) *MyActionHandler { ... }
+Choose status codes according to the project contract: create returns `201` without a body, other commands return `204`, and reads return `200` with their result, unless a protocol contract specifies otherwise.
 
-func (h *MyActionHandler) Execute(c *gin.Context) (any, error) { ... }
-func (h *MyActionHandler) Success(c *gin.Context, result any) error { ... }
-func (h *MyActionHandler) Default(c *gin.Context) { ... }
-```
+## Register the route
 
-## 2. Route provider
+Register the route in the provider for its bounded context. The current [Backoffice provider](../../../internal/server/route_providers/backoffice.go) has one private registration method per module. The [route-provider convention](../route-providers-by-context/SKILL.md) describes how to extend it. Keep separate bounded contexts in separate providers, and keep operational routes such as seed separate when they do not belong to an application context.
 
-Register in the correct `internal/server/route_providers/backoffice_*.go`.
+Before adding middleware, inspect the route's actual ownership and neighboring routes. Preserve the effective order and scope of middleware groups. Depending on the route, this can include authentication, system role, subscription membership, path parameter parsing, ownership, or system-resource checks. Middleware placement in Gin matters: group middleware only applies to routes registered under that group. Do not add a check solely because another route uses it.
 
-Always apply middlewares in this order:
-1. `path_params.XxxIdParam()` — at group level (`.Use(...)`)
-2. `ownership.Xxx(p.queryBus)` — per route, on mutating and read ops
-3. `system_resource.Xxx(p.queryBus)` — only on DELETE and PATCH/PUT (mutations), never on GET or POST to sub-resources like allowed-clients
+## Update consumers and verification
 
-## 3. Postman collection
+- Update `deploy/gas.postman_collection.json` when the collection covers the endpoint or its request/response contract changes. Use Postman's `:param` notation for path parameters, add variables, and assert the endpoint's actual status. Store returned IDs only when later requests in that collection flow consume them.
+- Add or change a backoffice scope in the seed data used by `scripts/seed.sh` only when the endpoint introduces a new authorization scope that callers must receive. Follow existing resource/action naming. Do not add a seed scope for endpoints protected by an existing scope or role.
+- Update relevant API or client documentation when the public contract changes.
+- Add or update handler or application tests for behavior changed by the endpoint. Cover authorization and invalid path/body inputs where applicable. Run the affected Go checks and the repository checks required for the change.
 
-Add the request to `deploy/gas.postman_collection.json` under the correct role folder (Admin/Tenant/Client/Protocol) and aggregate subfolder.
-
-Rules:
-- Path params use `:param` syntax (NOT `{{param}}`), declared in the `variable` array of the url object
-- Auth header: `"Bearer {{access_token}}"` for protected endpoints
-- Add a test script asserting the expected status code
-- If the endpoint returns a new resource ID, store it: `pm.environment.set('flow_xxx_id', body.id)`
-
-Example request structure:
-```json
-{
-  "name": "My Action",
-  "request": {
-    "method": "POST",
-    "header": [
-      {"key": "Authorization", "value": "Bearer {{access_token}}"},
-      {"key": "Content-Type", "value": "application/json"}
-    ],
-    "url": {
-      "raw": "{{base_url}}/v1/backoffice/admins/users/:user_id/resource/:resource_id/action",
-      "host": ["{{base_url}}"],
-      "path": ["v1", "backoffice", "admins", "users", ":user_id", "resource", ":resource_id", "action"],
-      "variable": [
-        {"key": "user_id", "value": "", "description": ""},
-        {"key": "resource_id", "value": "", "description": ""}
-      ]
-    },
-    "body": {"mode": "raw", "raw": "{}", "options": {"raw": {"language": "json"}}}
-  },
-  "event": [{"listen": "test", "script": {"type": "text/javascript", "exec": [
-    "pm.test(\"Status 200/201\", () => pm.expect(pm.response.code).to.be.oneOf([200, 201]));"
-  ]}}]
-}
-```
-
-## 4. db_seed — add the scope
-
-In `cmd/db_seed/main.go`, add:
-
-1. A new scope ID variable (grouped with its aggregate):
-```go
-scopeMyResourceActionID := uuid.New().String()
-```
-
-2. Add it to `allScopeIDs` slice.
-
-3. Add it to `seedScopes`:
-```go
-{scopeMyResourceActionID, "my_resource:action"},
-```
-
-Scope naming convention: `resource:action` (snake_case, colon separator).
-Examples: `users:delete`, `scopes:add_allowed_client`, `clients:add_redirect_uri`.
+For OAuth2 or OpenID Connect responses, follow the protocol's specified field names and status behavior rather than the backoffice JSON conventions.
