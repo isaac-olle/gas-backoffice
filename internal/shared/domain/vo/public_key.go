@@ -1,6 +1,7 @@
 package vo
 
 import (
+	"bytes"
 	"crypto/x509"
 	"encoding/hex"
 	"encoding/pem"
@@ -39,9 +40,11 @@ func NewPublicKeyFromPEMString(value string) (PublicKey, error) {
 	if value == "" {
 		return PublicKey{}, fmt.Errorf("public key cannot be empty")
 	}
-	block, _ := pem.Decode([]byte(value))
-	if block == nil {
-		return PublicKey{}, fmt.Errorf("public key is not valid PEM")
+	pemText := []byte(value)
+	block, rest := pem.Decode(pemText)
+	if block == nil || block.Type != "PUBLIC KEY" || len(bytes.TrimSpace(rest)) != 0 ||
+		!bytes.HasPrefix(bytes.TrimSpace(pemText), []byte("-----BEGIN PUBLIC KEY-----")) || bytes.Count(pemText, []byte("-----BEGIN ")) != 1 {
+		return PublicKey{}, fmt.Errorf("expected a single PKIX public key PEM block")
 	}
 	if _, err := x509.ParsePKIXPublicKey(block.Bytes); err != nil {
 		return PublicKey{}, fmt.Errorf("public key is not a valid PKIX public key: %w", err)

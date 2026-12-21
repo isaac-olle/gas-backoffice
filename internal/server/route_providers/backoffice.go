@@ -30,6 +30,7 @@ type Backoffice struct {
 	sessionResolver auth.SessionTokenResolver
 	allowedOrigins  []string
 	cookieOrigins   []string
+	gasAudience     string
 }
 
 func NewBackoffice(
@@ -38,15 +39,22 @@ func NewBackoffice(
 	commandExecutor command.CommandExecutor,
 	sessionResolver auth.SessionTokenResolver,
 	allowedOrigins, cookieOrigins []string,
+	gasAudience string,
 ) *Backoffice {
 	return &Backoffice{executor: executor, queryBus: queryBus, commandExecutor: commandExecutor,
-		sessionResolver: sessionResolver, allowedOrigins: allowedOrigins, cookieOrigins: cookieOrigins}
+		sessionResolver: sessionResolver, allowedOrigins: allowedOrigins, cookieOrigins: cookieOrigins, gasAudience: gasAudience}
 }
 
 func (p *Backoffice) Register(root *gin.RouterGroup) {
 	v1 := root.Group("/v1")
 	backoffice := v1.Group("/backoffice")
 	p.registerLogin(backoffice)
+	backoffice.GET("/scopes/:scope_id",
+		middlewares.CookieAuthentication(p.queryBus, p.allowedOrigins, p.cookieOrigins),
+		middlewares.ManagementBearerAuthentication(p.queryBus, p.gasAudience, p.allowedOrigins, p.cookieOrigins),
+		middlewares.ManagementScopeMiddleware(vo.ScopeScopesRead), path_params.ScopeIdParam(),
+		p.executor.Run(scopeHandlers.NewGetScopeHandler(p.queryBus, ids.ScopeIdFromContext, helpers.AuthorFromContext)),
+	)
 
 	api := backoffice.Group("", middlewares.RequireAllowedOrigin(p.allowedOrigins))
 	p.registerAuth(api)
@@ -137,7 +145,6 @@ func (p *Backoffice) registerSubscriptionResources(g *gin.RouterGroup) {
 
 	scope := resources.Group("/scopes/:scope_id")
 	scope.Use(path_params.ScopeIdParam())
-	scope.GET("", p.executor.Run(scopeHandlers.NewGetScopeHandler(p.queryBus, ids.ScopeIdFromContext, helpers.AuthorFromContext)))
 	scope.DELETE("", p.executor.Run(scopeHandlers.NewSoftDeleteScopeHandler(p.commandExecutor, ids.ScopeIdFromContext)))
 	scope.PATCH("/enable", p.executor.Run(scopeHandlers.NewEnableScopeHandler(p.commandExecutor, ids.ScopeIdFromContext)))
 	scope.PATCH("/disable", p.executor.Run(scopeHandlers.NewDisableScopeHandler(p.commandExecutor, ids.ScopeIdFromContext)))

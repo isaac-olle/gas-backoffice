@@ -3,6 +3,7 @@ package clients
 import "github.com/isaac-olle/gas-backoffice/internal/shared/domain/vo/ids"
 
 type ClientPrimitives struct {
+	ManagedResourceId *string  `json:"managed_resource_id,omitempty"`
 	Id                string   `json:"id"`
 	Name              string   `json:"name"`
 	SubscriptionId    string   `json:"subscription_id"`
@@ -55,7 +56,13 @@ func (c *Client) ToPrimitives() ClientPrimitives {
 		allowedScopes = append(allowedScopes, sc.String())
 	}
 
+	var managedResource *string
+	if c.ownership.ManagedResourceId != (ids.ProtectedResourceId{}) {
+		value := c.ownership.ManagedResourceId.String()
+		managedResource = &value
+	}
 	return ClientPrimitives{
+		ManagedResourceId: managedResource,
 		Id:                c.id.String(),
 		Name:              c.name.String(),
 		SubscriptionId:    c.ownership.SubscriptionId.String(),

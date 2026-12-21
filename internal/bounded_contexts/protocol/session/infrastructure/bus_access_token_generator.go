@@ -25,6 +25,9 @@ func (g *BusAccessTokenGenerator) GenerateAccessToken(
 		WithAudience(claims.ProtectedResourceId).
 		WithExtraClaim("client_id", claims.ClientID).
 		WithExtraClaim("scope", claims.Scope)
+	if claims.GrantType == "client_credentials" {
+		qry.WithExtraClaim("typ", session.MachineAccessTokenType)
+	}
 	if claims.IdpID != "" {
 		qry.WithExtraClaim("idp_id", claims.IdpID)
 	}

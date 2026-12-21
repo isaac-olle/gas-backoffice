@@ -18,3 +18,5 @@
 - [ADR-016 — Acknowledge outbox delivery after subscriber progress](0016-acknowledge-outbox-delivery-after-subscriber-progress.md) · Proposed
 - [ADR-017 — Store failed event deliveries per subscriber](0017-store-failed-deliveries-per-subscriber.md) · Proposed
 - [ADR-018 — Register event subscribers in the shared registry](0018-register-event-subscribers-in-the-shared-registry.md) · Proposed
+- [ADR-019 — Require a management client for every new protected resource](0019-require-a-management-client-for-new-protected-resources.md) · Proposed
+- [ADR-020 — Authorize backoffice API operations with scoped access tokens](0020-authorize-backoffice-api-operations-with-scoped-access-tokens.md) · Proposed

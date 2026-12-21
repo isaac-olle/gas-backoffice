@@ -52,7 +52,7 @@ func (h *CreateClientAssertionKeyHandler) Execute(c *gin.Context) (any, error) {
 
 	return nil, h.commandExecutor.SingleExecution(
 		c.Request.Context(),
-		clientAssertionKeyCreate.NewCommand(keyId, clientId, "RS256", req.PublicKey),
+		clientAssertionKeyCreate.NewDefaultCommand(keyId, clientId, req.PublicKey),
 	)
 }
 

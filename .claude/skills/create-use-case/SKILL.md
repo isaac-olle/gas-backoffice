@@ -30,6 +30,8 @@ Preserve the dispatch and result contract when extending an existing flow. Backo
 
 Keep orchestration in `service.go`. Inject its dependencies via `NewService`. Use the module's contracts, finders and domain services. For a decision involving another aggregate, request the needed facts through a module-owned projection. Supply concrete adapters in bootstrap.
 
+When a use case needs a new setting or catalog whose source is undecided, apply [choose-value-source](../choose-value-source/SKILL.md) before wiring it.
+
 Group the service into **New → Get → Check → Set → Publish**. Omit unused blocks. Keep a check before a dependent lookup when authorization controls whether that lookup may run.
 
 1. **New.** Group constructors for IDs and values derived from the request before the first lookup. Reuse typed inputs. Let each value object's constructor validate its own format.

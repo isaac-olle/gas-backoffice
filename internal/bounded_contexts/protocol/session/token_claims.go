@@ -5,6 +5,8 @@ import (
 	"strings"
 )
 
+const MachineAccessTokenType = "protocol_machine_access"
+
 type TokenClaims struct {
 	// Subject is the external OIDC subject scoped to IdpID for authorization
 	// code, or the client ID for client_credentials.

@@ -1,6 +1,7 @@
 package modules
 
 import (
+	"context"
 	"github.com/isaac-olle/gas-backoffice/internal/bounded_contexts/backoffice/auth"
 	"github.com/isaac-olle/gas-backoffice/internal/bounded_contexts/backoffice/auth/application/authenticate"
 	sessionExchangeToken "github.com/isaac-olle/gas-backoffice/internal/bounded_contexts/backoffice/auth/application/create_session"
@@ -16,6 +17,7 @@ import (
 	clientAddAllowedGrantType "github.com/isaac-olle/gas-backoffice/internal/bounded_contexts/backoffice/clients/application/add_allowed_grant_type"
 	clientAddRedirectUri "github.com/isaac-olle/gas-backoffice/internal/bounded_contexts/backoffice/clients/application/add_redirect_uri"
 	clientCreate "github.com/isaac-olle/gas-backoffice/internal/bounded_contexts/backoffice/clients/application/create"
+	clientCreateForPR "github.com/isaac-olle/gas-backoffice/internal/bounded_contexts/backoffice/clients/application/create_for_pr"
 	clientGet "github.com/isaac-olle/gas-backoffice/internal/bounded_contexts/backoffice/clients/application/get"
 	clientHardDelete "github.com/isaac-olle/gas-backoffice/internal/bounded_contexts/backoffice/clients/application/hard_delete"
 	clientList "github.com/isaac-olle/gas-backoffice/internal/bounded_contexts/backoffice/clients/application/list"
@@ -41,6 +43,7 @@ import (
 	scopeEventHandlers "github.com/isaac-olle/gas-backoffice/internal/bounded_contexts/backoffice/scopes/application/_event_handlers"
 	scopeAddAllowedClient "github.com/isaac-olle/gas-backoffice/internal/bounded_contexts/backoffice/scopes/application/add_allowed_client"
 	scopeCreate "github.com/isaac-olle/gas-backoffice/internal/bounded_contexts/backoffice/scopes/application/create"
+	scopeProvision "github.com/isaac-olle/gas-backoffice/internal/bounded_contexts/backoffice/scopes/application/create_scopes_for_pr_client"
 	scopeDisable "github.com/isaac-olle/gas-backoffice/internal/bounded_contexts/backoffice/scopes/application/disable"
 	scopeEnable "github.com/isaac-olle/gas-backoffice/internal/bounded_contexts/backoffice/scopes/application/enable"
 	scopeGet "github.com/isaac-olle/gas-backoffice/internal/bounded_contexts/backoffice/scopes/application/get"
@@ -70,6 +73,8 @@ import (
 	"github.com/isaac-olle/gas-backoffice/internal/shared/buses/command"
 	event2 "github.com/isaac-olle/gas-backoffice/internal/shared/buses/event"
 	"github.com/isaac-olle/gas-backoffice/internal/shared/buses/query"
+	"github.com/isaac-olle/gas-backoffice/internal/shared/domain/vo"
+	"github.com/isaac-olle/gas-backoffice/internal/shared/domain/vo/ids"
 	sharedDomainServices "github.com/isaac-olle/gas-backoffice/internal/shared/domain_services"
 	"github.com/isaac-olle/gas-backoffice/internal/shared/events/backoffice"
 	"github.com/isaac-olle/gas-backoffice/internal/shared/events/security"
@@ -111,7 +116,21 @@ func RegisterBackoffice(
 
 	// clients
 	subscriptionAuthorizer := sharedDomainServices.NewSubscriptionAuthorizer()
-	cmdBus.Register(clientCreate.CommandType, clientCreate.NewCommandHandler(clientCreate.NewService(clientDuplicateChecker, clientRepo, evtBus)))
+	clientCreator := clientCreate.NewService(clientDuplicateChecker, clientRepo, evtBus)
+	cmdBus.Register(clientCreate.CommandType, clientCreate.NewCommandHandler(clientCreator))
+	cmdBus.Register(clientCreateForPR.CommandType, clientCreateForPR.NewCommandHandler(clientCreateForPR.NewService(clientCreator,
+		func(ctx context.Context) (ids.SubscriptionId, error) {
+			return scopeRepo.LockCatalog(ctx, backofficeProtectedResourceId)
+		},
+	)))
+	managementScopes := []string{
+		vo.ScopeClientsCreate, vo.ScopeClientsRead, vo.ScopeClientsDelete,
+		vo.ScopeScopesCreate, vo.ScopeScopesRead, vo.ScopeScopesDelete,
+		vo.ScopeScopesAddAllowedClient, vo.ScopeScopesRemoveAllowedClient,
+	}
+	cmdBus.Register(scopeProvision.CommandType, scopeProvision.NewCommandHandler(
+		scopeProvision.NewService(scopeRepo, evtBus, backofficeProtectedResourceId, managementScopes, scopeRepo.LockCatalog),
+	))
 	cmdBus.Register(clientAddAllowedGrantType.CommandType, clientAddAllowedGrantType.NewCommandHandler(clientAddAllowedGrantType.NewService(clientFinder, clientRepo, evtBus, subscriptionAuthorizer)))
 	cmdBus.Register(clientRemoveAllowedGrantType.CommandType,
 		clientRemoveAllowedGrantType.NewCommandHandler(clientRemoveAllowedGrantType.NewService(clientFinder,
@@ -171,7 +190,12 @@ func RegisterBackoffice(
 	// get queries
 	qryBus.Register(userGet.QueryType, userGet.NewQueryHandler(userGet.NewService(userFinder)))
 	qryBus.Register(prGet.QueryType, prGet.NewQueryHandler(prGet.NewService(prFinder, subscriptionAuthorizer)))
-	qryBus.Register(scopeGet.QueryType, scopeGet.NewQueryHandler(scopeGet.NewService(scopeFinder, subscriptionAuthorizer)))
+	scopeReader := scopeGet.NewService(scopeFinder, subscriptionAuthorizer).WithMachineAccess(
+		func(ctx context.Context, client ids.ClientId, resource ids.ProtectedResourceId) (bool, error) {
+			return scopeRepo.CanReadAsManager(ctx, backofficeProtectedResourceId, client, resource)
+		},
+	)
+	qryBus.Register(scopeGet.QueryType, scopeGet.NewQueryHandler(scopeReader))
 	qryBus.Register(clientGet.QueryType, clientGet.NewQueryHandler(clientGet.NewService(clientFinder, subscriptionAuthorizer)))
 	qryBus.Register(prCheckOwnership.QueryType, prCheckOwnership.NewQueryHandler(prCheckOwnership.NewService(prFinder)))
 	qryBus.Register(idpGet.QueryType, idpGet.NewQueryHandler(idpGet.NewService(idpFinder)))

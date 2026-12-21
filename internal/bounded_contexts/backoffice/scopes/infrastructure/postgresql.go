@@ -25,6 +25,35 @@ func NewPostgresScopeRepository(db *pgxpool.Pool) *PostgresScopeRepository {
 	}
 }
 
+func (r *PostgresScopeRepository) CanReadAsManager(ctx context.Context, gasResource string, client ids.ClientId, resource ids.ProtectedResourceId) (bool, error) {
+	const query = `SELECT EXISTS (
+  SELECT 1 FROM backoffice.clients c
+  JOIN backoffice.protected_resources target ON target.id = c.managed_resource_id
+  JOIN backoffice.protected_resources gas ON gas.id = $1 AND gas.subscription_id = c.subscription_id
+  JOIN backoffice.scopes permission ON permission.protected_resource_id = gas.id AND permission.subscription_id = gas.subscription_id
+  WHERE c.id = $2 AND target.id = $3 AND NOT c.public AND NOT c.is_system
+    AND c.enabled AND c.deleted_at IS NULL
+    AND c.allowed_grant_types = ARRAY['client_credentials']::TEXT[]
+    AND target.enabled AND target.deleted_at IS NULL AND NOT target.is_system
+    AND gas.enabled AND gas.deleted_at IS NULL AND gas.is_system
+    AND permission.name = $4 AND permission.is_system AND permission.enabled AND permission.deleted_at IS NULL
+    AND c.id = ANY(permission.allowed_client_ids)
+ )`
+	var allowed bool
+	err := r.postgres.QueryRow(ctx, query, gasResource, client.String(), resource.String(), vo.ScopeScopesRead).Scan(&allowed)
+	return allowed, err
+}
+
+func (r *PostgresScopeRepository) LockCatalog(ctx context.Context, resource string) (ids.SubscriptionId, error) {
+	const query = `SELECT subscription_id FROM backoffice.protected_resources
+ WHERE id = $1 AND is_system AND enabled AND deleted_at IS NULL FOR NO KEY UPDATE`
+	var subscription string
+	if err := r.postgres.QueryRow(ctx, query, resource).Scan(&subscription); err != nil {
+		return ids.SubscriptionId{}, err
+	}
+	return ids.NewSubscriptionIdFromString(subscription)
+}
+
 func (r *PostgresScopeRepository) Insert(ctx context.Context, scope *scopes.Scope) error {
 	p := scope.ToPrimitives()
 	authorId, authorRole := authorPrimitives(ctx)

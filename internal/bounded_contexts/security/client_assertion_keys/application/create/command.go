@@ -9,6 +9,8 @@ import (
 
 const CommandType command.Type = "command.security.client_assertion_key.create"
 
+const defaultAlgorithm = "RS256"
+
 type Command struct {
 	id        ids2.ClientAssertionKeyId
 	clientId  ids2.ClientId
@@ -23,6 +25,10 @@ func NewCommand(id ids2.ClientAssertionKeyId, clientId ids2.ClientId, algorithm,
 		a = author[0]
 	}
 	return &Command{id: id, clientId: clientId, algorithm: algorithm, publicKey: publicKey, author: a}
+}
+
+func NewDefaultCommand(id ids2.ClientAssertionKeyId, clientId ids2.ClientId, publicKey string) *Command {
+	return NewCommand(id, clientId, defaultAlgorithm, publicKey)
 }
 
 func (c *Command) Type() command.Type { return CommandType }

@@ -177,7 +177,7 @@ func registerModules(cfg *config.Config, postgresPool *pgxpool.Pool, log logger.
 		errorManagers: managers,
 		routes: []server.RouteProvider{
 			route_providers.NewBackoffice(
-				hm, qryBus, commandExecutor, sessionResolver, cfg.Server.AllowedOrigins, cfg.Server.CookieOrigins,
+				hm, qryBus, commandExecutor, sessionResolver, cfg.Server.AllowedOrigins, cfg.Server.CookieOrigins, cfg.Application.BackofficeProtectedResourceId,
 			),
 			route_providers.NewProtocol(hm, authorizeService, tokenService, authClientService, jwksService, createSessionService, managers...),
 			route_providers.NewSeed(postgresPool, commandExecutor, cfg.Application.SeedToken),

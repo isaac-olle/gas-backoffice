@@ -187,7 +187,7 @@ func (h *Handler) buildCommands(adminId ids.UserId, subscriptionId ids.Subscript
 			req.Client.RedirectUris,
 			false,
 			true,
-		),
+		).WithManagedResource(prId),
 		clientSecretCreateCmd.NewCommand(
 			clientSecretId,
 			clientId,

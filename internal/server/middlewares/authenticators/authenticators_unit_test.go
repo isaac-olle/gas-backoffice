@@ -62,17 +62,42 @@ func TestBearerAuthenticator(t *testing.T) {
 func TestCookieAuthenticator(t *testing.T) {
 	t.Parallel()
 
+	const origin = "https://backoffice.example.com"
+	authenticator := authenticators.NewCookieAuthenticator([]string{origin})
+	for _, tt := range []struct {
+		name          string
+		origins       []string
+		authorization []string
+		want          bool
+	}{
+		{name: "allowed_origin", origins: []string{origin}, want: true},
+		{name: "missing_origin"},
+		{name: "other_origin", origins: []string{"https://other.example.com"}},
+		{name: "multiple_origins", origins: []string{origin, "https://other.example.com"}},
+		{name: "explicit_bearer", origins: []string{origin}, authorization: []string{"Bearer abc"}, want: true},
+		{name: "empty_authorization", origins: []string{origin}, authorization: []string{""}, want: true},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			c := newCtx(t, func(r *http.Request) {
+				r.Header["Origin"] = tt.origins
+				r.Header["Authorization"] = tt.authorization
+				r.AddCookie(&http.Cookie{Name: authenticators.AccessTokenCookieName, Value: "abc"})
+			})
+			assert.Equal(t, tt.want, authenticator.CanProcess(c))
+		})
+	}
+
 	t.Run("missing_cookie_errors", func(t *testing.T) {
 		t.Parallel()
 		c := newCtx(t, func(r *http.Request) {})
-		_, err := authenticators.NewCookieAuthenticator().Token(c)
+		_, err := authenticator.Token(c)
 		assert.Error(t, err)
 	})
 
 	t.Run("ignores_bearer_header", func(t *testing.T) {
 		t.Parallel()
 		c := newCtx(t, func(r *http.Request) { r.Header.Set("Authorization", "Bearer abc") })
-		_, err := authenticators.NewCookieAuthenticator().Token(c)
+		_, err := authenticator.Token(c)
 		assert.Error(t, err)
 	})
 
@@ -81,7 +106,7 @@ func TestCookieAuthenticator(t *testing.T) {
 		c := newCtx(t, func(r *http.Request) {
 			r.AddCookie(&http.Cookie{Name: authenticators.AccessTokenCookieName, Value: "abc"})
 		})
-		token, err := authenticators.NewCookieAuthenticator().Token(c)
+		token, err := authenticator.Token(c)
 		require.NoError(t, err)
 		assert.Equal(t, "abc", token)
 	})

@@ -105,6 +105,7 @@ func TestCreateClientAssertionKeyService_ErrorCases(t *testing.T) {
 		name        string
 		author      func(t *testing.T) *vo.UserAuthor
 		publicKey   string
+		algorithm   string
 		noClient    bool
 		setupRepo   func(repo *cakmocks.MockClientAssertionKeyRepository)
 		wantErrCode app_errors.ErrorCode
@@ -126,6 +127,19 @@ func TestCreateClientAssertionKeyService_ErrorCases(t *testing.T) {
 			name:        "rejects empty public key",
 			author:      func(t *testing.T) *vo.UserAuthor { return authorFor(t, subscriptionId) },
 			publicKey:   "",
+			wantErrCode: client_assertion_keys.ErrClientAssertionKeyNotCreated,
+		},
+		{
+			name:        "rejects multiple PEM blocks",
+			author:      func(t *testing.T) *vo.UserAuthor { return authorFor(t, subscriptionId) },
+			publicKey:   validPubKeyHex + validPubKeyHex,
+			wantErrCode: client_assertion_keys.ErrClientAssertionKeyNotCreated,
+		},
+		{
+			name:        "rejects an RSA key registered for ECDSA",
+			author:      func(t *testing.T) *vo.UserAuthor { return authorFor(t, subscriptionId) },
+			publicKey:   validPubKeyHex,
+			algorithm:   "ES256",
 			wantErrCode: client_assertion_keys.ErrClientAssertionKeyNotCreated,
 		},
 		{
@@ -158,7 +172,11 @@ func TestCreateClientAssertionKeyService_ErrorCases(t *testing.T) {
 
 			svc := newService(repo, bus, projection)
 
-			cmd := create.NewCommand(newCakId(t), clientId, "RS256", tc.publicKey, tc.author(t))
+			algorithm := tc.algorithm
+			if algorithm == "" {
+				algorithm = "RS256"
+			}
+			cmd := create.NewCommand(newCakId(t), clientId, algorithm, tc.publicKey, tc.author(t))
 			err := svc.Create(context.Background(), cmd)
 
 			assertErrCode(t, err, tc.wantErrCode)

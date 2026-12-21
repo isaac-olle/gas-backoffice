@@ -29,12 +29,12 @@ func (r *PostgresClientRepository) Insert(ctx context.Context, client *clients.C
 	p := client.ToPrimitives()
 	authorId, authorRole := authorPrimitives(ctx)
 	query := `
-		INSERT INTO backoffice.clients (id, name, subscription_id, enabled, public, allowed_grant_types, redirect_uris, assertion_key_ids, secret_ids, allowed_scopes, author_id, author_role, version)
-		SELECT $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13 FROM active_parent
+		INSERT INTO backoffice.clients (id, name, subscription_id, enabled, public, allowed_grant_types, redirect_uris, assertion_key_ids, secret_ids, allowed_scopes, author_id, author_role, version, managed_resource_id, is_system)
+		SELECT $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15 FROM active_parent
 	`
 	return r.postgres.InsertWithActiveParent(ctx, `SELECT 1 FROM backoffice.subscriptions WHERE id = $3 AND deleted_at IS NULL FOR SHARE`, query,
 		p.Id, p.Name, p.SubscriptionId, p.Enabled, p.Public, p.AllowedGrantTypes,
-		p.RedirectUris, p.AssertionKeyIds, p.SecretIds, p.AllowedScopes, authorId, authorRole, p.Version)
+		p.RedirectUris, p.AssertionKeyIds, p.SecretIds, p.AllowedScopes, authorId, authorRole, p.Version, p.ManagedResourceId, p.IsSystem)
 }
 
 func (r *PostgresClientRepository) Save(ctx context.Context, client *clients.Client) error {
@@ -69,7 +69,7 @@ func authorPrimitives(ctx context.Context) (string, string) {
 
 func (r *PostgresClientRepository) SearchById(ctx context.Context, id ids.ClientId) (*clients.Client, error) {
 	query := `SELECT id, name, subscription_id, enabled, public, is_system,
-		allowed_grant_types, redirect_uris, assertion_key_ids, secret_ids, allowed_scopes, version, author_id, author_role
+		allowed_grant_types, redirect_uris, assertion_key_ids, secret_ids, allowed_scopes, version, author_id, author_role, managed_resource_id
 		FROM backoffice.clients WHERE id = $1 AND deleted_at IS NULL`
 	return r.postgres.Find(ctx, query, r.fromRow, id.String())
 }
@@ -80,7 +80,7 @@ func (r *PostgresClientRepository) Matching(ctx context.Context, c criteria.Crit
 		return nil, err
 	}
 	query := `SELECT id, name, subscription_id, enabled, public, is_system,
-		allowed_grant_types, redirect_uris, assertion_key_ids, secret_ids, allowed_scopes, version, author_id, author_role
+		allowed_grant_types, redirect_uris, assertion_key_ids, secret_ids, allowed_scopes, version, author_id, author_role, managed_resource_id
 		FROM backoffice.clients WHERE deleted_at IS NULL`
 	if where != "" {
 		query += " AND " + where
@@ -114,7 +114,7 @@ func (r *PostgresClientRepository) fromRow(row pgx.Row) (*clients.Client, error)
 		&p.AllowedScopes,
 		&p.Version,
 		&p.AuthorId,
-		&p.AuthorRole)
+		&p.AuthorRole, &p.ManagedResourceId)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, nil
 	}

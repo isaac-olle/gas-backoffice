@@ -1,6 +1,8 @@
 package authenticators
 
 import (
+	"slices"
+
 	"github.com/gin-gonic/gin"
 	"github.com/isaac-olle/gas-backoffice/internal/shared/app_errors"
 )
@@ -10,15 +12,17 @@ import (
 const AccessTokenCookieName = "access_token"
 const RefreshTokenCookieName = "refresh_token"
 
-type CookieAuthenticator struct{}
+type CookieAuthenticator struct {
+	allowedOrigins []string
+}
 
-func NewCookieAuthenticator() *CookieAuthenticator {
-	return &CookieAuthenticator{}
+func NewCookieAuthenticator(allowedOrigins []string) *CookieAuthenticator {
+	return &CookieAuthenticator{allowedOrigins: slices.Clone(allowedOrigins)}
 }
 
 func (a *CookieAuthenticator) CanProcess(c *gin.Context) bool {
-	_, err := c.Request.Cookie(AccessTokenCookieName)
-	return err == nil
+	origins := c.Request.Header.Values("Origin")
+	return len(origins) == 1 && origins[0] != "" && slices.Contains(a.allowedOrigins, origins[0])
 }
 
 func (a *CookieAuthenticator) Token(c *gin.Context) (string, error) {

@@ -32,11 +32,19 @@ func (h *GetScopeHandler) Execute(c *gin.Context) (any, error) {
 	if !ok {
 		return nil, app_errors.InternalError("MISSING_SCOPE_ID")
 	}
-	author, ok := h.author(c.Request.Context())
-	if !ok {
-		return nil, app_errors.UnauthorizedError("MISSING_AUTHOR")
+	ctx := c.Request.Context()
+	var request *scopeGet.Query
+	if client, ok := vo.ClientActorFromContext(ctx); ok {
+		grants, _ := vo.ScopesFromContext(ctx)
+		request = scopeGet.NewMachineQuery(scopeId, client, grants)
+	} else {
+		author, ok := h.author(ctx)
+		if !ok {
+			return nil, app_errors.UnauthorizedError("MISSING_AUTHOR")
+		}
+		request = scopeGet.NewQuery(scopeId, author)
 	}
-	scope, err := query.DispatchTyped[*scopes.Scope](c.Request.Context(), h.queryBus, scopeGet.NewQuery(scopeId, author))
+	scope, err := query.DispatchTyped[*scopes.Scope](ctx, h.queryBus, request)
 	if err != nil {
 		return nil, err
 	}

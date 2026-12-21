@@ -2,7 +2,6 @@ package middlewares
 
 import (
 	"net/http"
-	"slices"
 
 	"github.com/gin-gonic/gin"
 	"github.com/isaac-olle/gas-backoffice/internal/bounded_contexts/backoffice/auth/application/authenticate"
@@ -13,19 +12,19 @@ import (
 	"github.com/isaac-olle/gas-backoffice/internal/shared/domain/vo/ids"
 )
 
-// Authentication uses an explicit Bearer token when provided. Requests from
-// cookieOrigins can otherwise authenticate with the HttpOnly access cookie.
+// Authentication runs after RequireAllowedOrigin. Cookie origins always use the
+// session cookie. Other admitted origins must supply a bearer token.
 func Authentication(queries query.Bus, cookieOrigins []string) gin.HandlerFunc {
 	bearer := authenticators.NewBearerAuthenticator()
-	cookie := authenticators.NewCookieAuthenticator()
+	cookie := authenticators.NewCookieAuthenticator(cookieOrigins)
 
 	return func(c *gin.Context) {
 		var transport authenticators.Authenticator
 		switch {
+		case cookie.CanProcess(c):
+			transport = cookie
 		case bearer.CanProcess(c):
 			transport = bearer
-		case slices.Contains(cookieOrigins, c.GetHeader("Origin")) && cookie.CanProcess(c):
-			transport = cookie
 		default:
 			_ = c.Error(app_errors.UnauthorizedError("MISSING_TOKEN"))
 			c.Abort()

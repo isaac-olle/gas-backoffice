@@ -93,6 +93,14 @@ func FromPrimitives(p ClientPrimitives) (*Client, error) {
 		errArr.AddError(err)
 	}
 
+	managedResource := ids.ProtectedResourceId{}
+	if p.ManagedResourceId != nil {
+		managedResource, err = ids.NewProtectedResourceIdFromString(*p.ManagedResourceId)
+		if err != nil {
+			errArr.AddError(err)
+		}
+	}
+
 	name, err := vos.NewClientName(p.Name)
 	if err != nil {
 		errArr.AddError(err)
@@ -190,7 +198,7 @@ func FromPrimitives(p ClientPrimitives) (*Client, error) {
 		Root:              aggregate.NewRoot(clientAggregateName),
 		id:                id,
 		name:              name,
-		ownership:         ownership,
+		ownership:         Ownership{SubscriptionId: ownership.SubscriptionId, ManagedResourceId: managedResource},
 		allowedGrantTypes: allowedGrantTypes,
 		redirectUris:      redirectUris,
 		assertionKeyIds:   assertionKeyIds,

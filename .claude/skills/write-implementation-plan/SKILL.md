@@ -16,6 +16,8 @@ Produce a plan that another developer can implement from the repository. Follow 
 
 ## Cover writes, reads, and rollout
 
+When a plan introduces a setting, policy or catalog, use [choose-value-source](../choose-value-source/SKILL.md) and trace the chosen source through bootstrap or persistence to its consumer.
+
 For changes that persist or project data, specify the source of truth, schema, column types, keys, constraints, and any indexes justified by the queries. Trace creation, updates, deletion, and pre-existing records where relevant. Identify transaction boundaries, retries, concurrent writes, and partial failures. For events, name the producers, event types and required payload, handler files, registration point, and the rule for replay or deduplication. Say how the read path handles missing or stale derived data. Plan the migration, backfill, and recovery when the data needs them.
 
 For contract changes, map the impact through all known consumers. Specify compatibility and deployment order when old and new versions can coexist. For an HTTP list, cover parsing, filters, ordering, repository query, response, and client behavior as one flow.

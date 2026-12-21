@@ -26,6 +26,7 @@ import (
 )
 
 const (
+	bearerOrigin   = "https://api-client.example.com"
 	frontendOrigin = "https://backoffice.example.com"
 	userSub        = "b1b2c3d4-e5f6-7890-abcd-000000000001"
 )
@@ -146,25 +147,28 @@ func TestAuthentication(t *testing.T) {
 		revoked    bool
 	}{
 		{name: "cookie_origin_uses_cookie", origin: frontendOrigin, cookie: "cookie-token", busResult: validClaims(), wantNext: true, wantVerify: true},
-		{name: "explicit_bearer_skips_csrf_even_from_frontend", method: http.MethodPost, origin: frontendOrigin, bearer: "bearer-token", busResult: validClaims(), wantNext: true, wantVerify: true},
-		{name: "empty_authorization_does_not_fall_back_to_cookie", origin: frontendOrigin, authHeader: new(string), cookie: "cookie-token", busResult: validClaims()},
+		{name: "frontend_bearer_alone_is_rejected", method: http.MethodPost, origin: frontendOrigin, bearer: "bearer-token", busResult: validClaims()},
+		{name: "frontend_cookie_with_empty_header", origin: frontendOrigin, authHeader: new(string), cookie: "cookie-token", busResult: validClaims(), wantNext: true, wantVerify: true},
+		{name: "frontend_bearer_and_cookie_still_require_csrf", method: http.MethodPost, origin: frontendOrigin, bearer: "bearer-token", cookie: "cookie-token", busResult: validClaims(), wantVerify: true},
 		{name: "cookie_write_checks_csrf", method: http.MethodPost, origin: frontendOrigin, cookie: "cookie-token", csrf: "csrf-token", busResult: validClaims(), wantNext: true, wantVerify: true},
 		{name: "csrf_failure_aborts_cookie_write", method: http.MethodPost, origin: frontendOrigin, cookie: "cookie-token", busResult: validClaims(), csrf: "wrong-csrf-token", wantVerify: true},
 		{name: "cookie_origin_without_cookie_aborts", origin: frontendOrigin, wantNext: false},
-		{name: "other_origin_uses_bearer", origin: "https://evil.example.com", bearer: "bearer-token", busResult: validClaims(), wantNext: true, wantVerify: true},
+		{name: "allowed_non_cookie_origin_uses_bearer", origin: bearerOrigin, bearer: "bearer-token", busResult: validClaims(), wantNext: true, wantVerify: true},
+		{name: "unlisted_origin_rejected_with_bearer", origin: "https://other.example.com", bearer: "bearer-token", busResult: validClaims()},
+		{name: "bearer_origin_rejects_cookie", origin: bearerOrigin, cookie: "cookie-token", busResult: validClaims()},
 		{name: "other_origin_ignores_cookie", origin: "https://evil.example.com", cookie: "cookie-token", wantNext: false},
-		{name: "no_origin_uses_bearer", bearer: "bearer-token", busResult: validClaims(), wantNext: true, wantVerify: true},
+		{name: "no_origin_rejected_with_bearer", bearer: "bearer-token", busResult: validClaims()},
 		{name: "no_origin_without_bearer_aborts", wantNext: false},
-		{name: "verification_error_aborts", bearer: "bearer-token", busErr: errors.New("invalid token"), wantNext: false, wantVerify: true},
-		{name: "revoked_session_aborts", bearer: "bearer-token", busResult: validClaims(), revoked: true, wantVerify: true},
-		{name: "unregistered_token_jti_aborts", bearer: "bearer-token", busResult: map[string]any{
+		{name: "verification_error_aborts", origin: bearerOrigin, bearer: "bearer-token", busErr: errors.New("invalid token"), wantNext: false, wantVerify: true},
+		{name: "revoked_session_aborts", origin: bearerOrigin, bearer: "bearer-token", busResult: validClaims(), revoked: true, wantVerify: true},
+		{name: "unregistered_token_jti_aborts", origin: bearerOrigin, bearer: "bearer-token", busResult: map[string]any{
 			"sub": userSub, "sid": userSub, "jti": ids.NewTokenId().String(), "system_role": vo.SystemAdministratorClaim, "memberships": []any{},
 		}, wantVerify: true},
-		{name: "missing_token_jti_aborts", bearer: "bearer-token", busResult: map[string]any{
+		{name: "missing_token_jti_aborts", origin: bearerOrigin, bearer: "bearer-token", busResult: map[string]any{
 			"sub": userSub, "sid": userSub, "system_role": vo.SystemAdministratorClaim,
 		}, wantVerify: true},
-		{name: "invalid_system_role_aborts", bearer: "bearer-token", busResult: map[string]any{"sub": userSub, "sid": userSub, "system_role": "nope"}, wantVerify: true},
-		{name: "missing_system_role_aborts", bearer: "bearer-token", busResult: map[string]any{"sub": userSub, "sid": userSub}, wantVerify: true},
+		{name: "invalid_system_role_aborts", origin: bearerOrigin, bearer: "bearer-token", busResult: map[string]any{"sub": userSub, "sid": userSub, "system_role": "nope"}, wantVerify: true},
+		{name: "missing_system_role_aborts", origin: bearerOrigin, bearer: "bearer-token", busResult: map[string]any{"sub": userSub, "sid": userSub}, wantVerify: true},
 	}
 
 	for _, tt := range tests {
@@ -180,7 +184,7 @@ func TestAuthentication(t *testing.T) {
 			nextCalled := false
 			var gotAuthor *vo.UserAuthor
 			r := gin.New()
-			r.Handle(method, "/test", middlewares.Authentication(bus, []string{frontendOrigin}), func(c *gin.Context) {
+			r.Handle(method, "/test", middlewares.RequireAllowedOrigin([]string{frontendOrigin, bearerOrigin}), middlewares.Authentication(bus, []string{frontendOrigin}), func(c *gin.Context) {
 				nextCalled = true
 				gotAuthor, _ = vo.AuthorFromContext(c.Request.Context())
 				c.Status(http.StatusOK)
