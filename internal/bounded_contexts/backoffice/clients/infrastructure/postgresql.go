@@ -29,7 +29,11 @@ func (r *PostgresClientRepository) Insert(ctx context.Context, client *clients.C
 	p := client.ToPrimitives()
 	authorId, authorRole := authorPrimitives(ctx)
 	query := `
-		INSERT INTO backoffice.clients (id, name, subscription_id, enabled, public, allowed_grant_types, redirect_uris, assertion_key_ids, secret_ids, allowed_scopes, author_id, author_role, version, managed_resource_id, is_system)
+		INSERT INTO backoffice.clients (
+			id, name, subscription_id, enabled, public, allowed_grant_types, redirect_uris,
+			assertion_key_ids, secret_ids, allowed_scopes, author_id, author_role, version,
+			managed_resource_id, is_system
+		)
 		SELECT $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15 FROM active_parent
 	`
 	return r.postgres.InsertWithActiveParent(ctx, `SELECT 1 FROM backoffice.subscriptions WHERE id = $3 AND deleted_at IS NULL FOR SHARE`, query,
