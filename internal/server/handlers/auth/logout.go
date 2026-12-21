@@ -5,7 +5,7 @@ import (
 
 	"github.com/gin-gonic/gin"
 	logoutSession "github.com/isaac-olle/gas-backoffice/internal/bounded_contexts/backoffice/auth/application/logout"
-	"github.com/isaac-olle/gas-backoffice/internal/server/middlewares/authenticators"
+	"github.com/isaac-olle/gas-backoffice/internal/server/middlewares/authentication"
 	"github.com/isaac-olle/gas-backoffice/internal/shared/buses/command"
 	"github.com/isaac-olle/gas-backoffice/internal/shared/domain/vo/ids"
 )
@@ -26,7 +26,7 @@ func (h *LogoutHandler) Execute(c *gin.Context) (any, error) {
 
 func (h *LogoutHandler) Success(c *gin.Context, _ any) error {
 	c.SetSameSite(http.SameSiteNoneMode)
-	c.SetCookie(authenticators.AccessTokenCookieName, "", -1, "/", "", true, true)
+	c.SetCookie(authentication.AccessTokenCookieName, "", -1, "/", "", true, true)
 	setRefreshCookie(c, "", -1)
 	c.Status(http.StatusNoContent)
 	return nil

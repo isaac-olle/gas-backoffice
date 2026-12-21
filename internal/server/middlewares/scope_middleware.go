@@ -17,3 +17,16 @@ func ScopeMiddleware(scope string) gin.HandlerFunc {
 		c.Next()
 	}
 }
+
+// ManagementScopeMiddleware applies the route's policy to its authenticated actor.
+func ManagementScopeMiddleware(scope string) gin.HandlerFunc {
+	machine := ScopeMiddleware(scope)
+	user := RoleMiddleware(vo.SystemAdministratorRole, vo.SubscriptionUserRole)
+	return func(c *gin.Context) {
+		if _, ok := vo.ClientActorFromContext(c.Request.Context()); ok {
+			machine(c)
+			return
+		}
+		user(c)
+	}
+}

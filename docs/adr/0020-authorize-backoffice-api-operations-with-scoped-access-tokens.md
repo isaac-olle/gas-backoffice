@@ -19,15 +19,18 @@ The Gas Backoffice API is the protected resource. Its first management client is
 
 ## Middleware implementation
 
-Compose authentication and authorization as an ordered Gin middleware chain. Cookie authentication handles a present session cookie and delegates when it has no cookie credential. A present but invalid cookie fails authentication. Bearer authentication validates the protocol access token and adds its typed actor and scopes to request context. Route-level scope middleware runs after authentication and before the handler. Cookie-authenticated routes continue to apply user role, subscription and CSRF policies. Bearer-enabled routes apply their declared operation scope and target-resource authorization. A route may explicitly accept both actor types with their respective checks.
+Use one access middleware for protected operations. Each route declares `UsersOnly` or `UsersAndClients`. This keeps credential selection in one place and makes machine access explicit at route registration.
 
-The shared scope context helpers and `ScopeMiddleware` already exist. The current backoffice `Authentication` middleware resolves explicit bearer tokens through the user-session verifier, so it cannot yet admit protocol-issued machine tokens. Separate the cookie and bearer authentication middleware and compose them only on routes that support both. Keep login, refresh, logout and bootstrap on their dedicated policies.
+On user-only routes, the allowed-origin middleware runs first. Cookie origins require a GAS session cookie. Other admitted origins use a GAS session bearer. On shared routes, a present access cookie takes precedence and requires an allowed cookie origin. An invalid cookie ends authentication. With no cookie, verify the bearer against the protocol machine access-token profile. If verification fails, only an admitted non-cookie origin can try the GAS user-session verifier. Cookie-authenticated writes require CSRF validation.
+
+Authorization follows authentication. The route applies its role or scope policy to the resulting actor. Logout uses a dedicated session resolver in the same authentication package so an expired access token can be recovered using the refresh cookie during logout.
 
 ### Implementation inventory
 
 | File | Types and responsibilities |
 | --- | --- |
-| internal/server/middlewares/management_authentication.go | CookieAuthentication, ManagementBearerAuthentication and ManagementScopeMiddleware compose the two credential paths and the operation permission. |
+| internal/server/middlewares/authentication/access.go | Access selects the credential and resolves the user or machine actor according to the route policy. |
+| internal/server/middlewares/scope_middleware.go | ManagementScopeMiddleware applies the operation permission for the authenticated actor. |
 | internal/shared/domain/vo/client_actor.go | Typed request context for the client ID. |
 | internal/bounded_contexts/protocol/session/token_claims.go | MachineAccessTokenType identifies access tokens issued through client credentials. |
 | internal/bounded_contexts/protocol/session/infrastructure/bus_access_token_generator.go | BusAccessTokenGenerator signs the machine token type. |

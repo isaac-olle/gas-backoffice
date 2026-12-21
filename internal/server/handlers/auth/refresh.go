@@ -6,7 +6,7 @@ import (
 
 	"github.com/gin-gonic/gin"
 	refreshSession "github.com/isaac-olle/gas-backoffice/internal/bounded_contexts/backoffice/auth/application/refresh_session"
-	"github.com/isaac-olle/gas-backoffice/internal/server/middlewares/authenticators"
+	"github.com/isaac-olle/gas-backoffice/internal/server/middlewares/authentication"
 	"github.com/isaac-olle/gas-backoffice/internal/shared/app_errors"
 	"github.com/isaac-olle/gas-backoffice/internal/shared/buses/query"
 )
@@ -18,18 +18,18 @@ func NewRefreshHandler(queryBus query.Bus) *RefreshHandler {
 }
 
 func (h *RefreshHandler) Execute(c *gin.Context) (any, error) {
-	refreshToken, err := c.Cookie(authenticators.RefreshTokenCookieName)
+	refreshToken, err := c.Cookie(authentication.RefreshTokenCookieName)
 	if err != nil || refreshToken == "" {
 		reason := "empty"
-		cause := fmt.Errorf("cookie %q is empty", authenticators.RefreshTokenCookieName)
+		cause := fmt.Errorf("cookie %q is empty", authentication.RefreshTokenCookieName)
 		if err != nil {
 			reason = "missing"
-			cause = fmt.Errorf("cannot read cookie %q: %w", authenticators.RefreshTokenCookieName, err)
+			cause = fmt.Errorf("cannot read cookie %q: %w", authentication.RefreshTokenCookieName, err)
 		}
 		return nil, app_errors.UnauthorizedError("MISSING_REFRESH_TOKEN").
 			WithDescription("refresh_token cookie is missing or empty").
 			WithCause(cause, true).
-			WithDetails(map[string]any{"cookie_name": authenticators.RefreshTokenCookieName, "reason": reason})
+			WithDetails(map[string]any{"cookie_name": authentication.RefreshTokenCookieName, "reason": reason})
 	}
 	return h.queryBus.Dispatch(c.Request.Context(), refreshSession.NewQuery(refreshToken, c.GetHeader("X-CSRF-Token")))
 }

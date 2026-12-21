@@ -311,10 +311,10 @@ v2/tests/{unit,integration}/, v2/tests/support.py
   [ADR-013](docs/adr/0013-store-backoffice-sessions-in-postgresql.md).
 - Security verifies `private_key_jwt` against the configured token endpoint audience. The protocol
   adapter checks reuse of the verified `jti` within its process. See [ADR-009](docs/adr/0009-validate-and-consume-client-assertions.md).
-- **Chain of responsibility:** `HandlerChain` runs several handlers in one transaction; the error middleware
-  runs every `ErrorManager` in turn; the execution BC's client authentication tries each `Method` until one
+- **Chain of responsibility:** the error middleware runs every `ErrorManager` in turn. The execution BC's client authentication tries each `Method` until one
   `CanProcess` the credentials.
-- **Strategies:** `Authenticator` (cookie or bearer, chosen by the request origin), subscription `Resolver`,
+- Protected backoffice routes declare their accepted actors in the shared access middleware (ADR-020).
+- **Strategies:** subscription `Resolver`,
   `ErrorPresenter` (API, OAuth2, OpenID). **Iqana:** the metric strategies (`metric_strategies.py`) compute
   each measurement operation.
 - **Middlewares, handler chains and authentication are not used in Iqana** (FastAPI routes in `api.py`).

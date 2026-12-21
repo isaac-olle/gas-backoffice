@@ -15,7 +15,7 @@ import (
 
 	"github.com/isaac-olle/gas-backoffice/internal/bounded_contexts/backoffice/auth/application/create_session"
 	authHandlers "github.com/isaac-olle/gas-backoffice/internal/server/handlers/auth"
-	"github.com/isaac-olle/gas-backoffice/internal/server/middlewares/authenticators"
+	"github.com/isaac-olle/gas-backoffice/internal/server/middlewares/authentication"
 	"github.com/isaac-olle/gas-backoffice/internal/shared/buses/query"
 )
 
@@ -105,7 +105,7 @@ func TestCallbackHandler(t *testing.T) {
 			assert.Equal(t, http.StatusOK, w.Code)
 			assert.Equal(t, "no-store", w.Header().Get("Cache-Control"))
 			assert.JSONEq(t, `{"csrf_token":"csrf-token"}`, w.Body.String())
-			assert.Contains(t, w.Header().Get("Set-Cookie"), authenticators.AccessTokenCookieName+"=the-token")
+			assert.Contains(t, w.Header().Get("Set-Cookie"), authentication.AccessTokenCookieName+"=the-token")
 			require.Len(t, w.Result().Cookies(), 4)
 			assert.InDelta(t, 3600, w.Result().Cookies()[0].MaxAge, 5)
 			assert.InDelta(t, 28800, w.Result().Cookies()[1].MaxAge, 5)

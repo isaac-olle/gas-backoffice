@@ -39,7 +39,7 @@ Apply especially careful engineering to this code. The user explicitly wants str
 ### HTTP coordination and shared request behavior
 
 - `internal/server/route_providers/*.go`, `internal/server/route_registrar.go`, and `internal/server/server.go`: route grouping, provider registration, and server-wide middleware.
-- `internal/server/middlewares/{handler.go,handler_chain.go,http_error.go,request_id.go,authentication.go,session_authentication.go,role_middleware.go,subscription.go}` and `internal/server/middlewares/{authenticators,path_params,subscription}/*.go`: handler execution, error conversion, identity/access context, and shared request processing.
+- `internal/server/middlewares/{handler.go,http_error.go,request_id.go,role_middleware.go,subscription.go}` and `internal/server/middlewares/{authentication,path_params,subscription}/*.go`: handler execution, error conversion, identity/access context, and shared request processing.
 - `internal/shared/app_errors/*.go`, `internal/shared/app_errors/error_managers/*.go`, and `internal/shared/app_errors/error_presenters/*.go`: global error mapping, logging, persistence, and protocol-specific presentation.
 - `internal/shared/graceful_shutdown/*.go`, `internal/shared/workers/*.go`, and `internal/shared/logger/*.go` are shared lifecycle/runtime dependencies; changes can affect delivery and shutdown across modules.
 

@@ -15,6 +15,7 @@ import (
 	subscriptionHandlers "github.com/isaac-olle/gas-backoffice/internal/server/handlers/subscriptions"
 	userHandlers "github.com/isaac-olle/gas-backoffice/internal/server/handlers/users"
 	"github.com/isaac-olle/gas-backoffice/internal/server/middlewares"
+	"github.com/isaac-olle/gas-backoffice/internal/server/middlewares/authentication"
 	"github.com/isaac-olle/gas-backoffice/internal/server/middlewares/path_params"
 	"github.com/isaac-olle/gas-backoffice/internal/server/middlewares/subscription"
 	"github.com/isaac-olle/gas-backoffice/internal/shared/buses/command"
@@ -30,7 +31,7 @@ type Backoffice struct {
 	sessionResolver auth.SessionTokenResolver
 	allowedOrigins  []string
 	cookieOrigins   []string
-	gasAudience     string
+	authentication  *authentication.Middleware
 }
 
 func NewBackoffice(
@@ -41,8 +42,15 @@ func NewBackoffice(
 	allowedOrigins, cookieOrigins []string,
 	gasAudience string,
 ) *Backoffice {
-	return &Backoffice{executor: executor, queryBus: queryBus, commandExecutor: commandExecutor,
-		sessionResolver: sessionResolver, allowedOrigins: allowedOrigins, cookieOrigins: cookieOrigins, gasAudience: gasAudience}
+	return &Backoffice{
+		executor:        executor,
+		queryBus:        queryBus,
+		commandExecutor: commandExecutor,
+		sessionResolver: sessionResolver,
+		allowedOrigins:  allowedOrigins,
+		cookieOrigins:   cookieOrigins,
+		authentication:  authentication.New(queryBus, gasAudience, allowedOrigins, cookieOrigins),
+	}
 }
 
 func (p *Backoffice) Register(root *gin.RouterGroup) {
@@ -50,8 +58,7 @@ func (p *Backoffice) Register(root *gin.RouterGroup) {
 	backoffice := v1.Group("/backoffice")
 	p.registerLogin(backoffice)
 	backoffice.GET("/scopes/:scope_id",
-		middlewares.CookieAuthentication(p.queryBus, p.allowedOrigins, p.cookieOrigins),
-		middlewares.ManagementBearerAuthentication(p.queryBus, p.gasAudience, p.allowedOrigins, p.cookieOrigins),
+		p.authentication.Access(authentication.UsersAndClients),
 		middlewares.ManagementScopeMiddleware(vo.ScopeScopesRead), path_params.ScopeIdParam(),
 		p.executor.Run(scopeHandlers.NewGetScopeHandler(p.queryBus, ids.ScopeIdFromContext, helpers.AuthorFromContext)),
 	)
@@ -76,13 +83,13 @@ func (p *Backoffice) registerAuth(g *gin.RouterGroup) {
 	auth.POST("/callback", p.executor.Run(authHandlers.NewCallbackHandler(p.queryBus)))
 	auth.GET("/csrf", p.executor.Run(authHandlers.NewCSRFHandler(p.queryBus)))
 	auth.POST("/refresh", p.executor.Run(authHandlers.NewRefreshHandler(p.queryBus)))
-	auth.POST("/logout", middlewares.SessionAuthentication(p.sessionResolver),
+	auth.POST("/logout", authentication.ResolveLogoutSession(p.sessionResolver),
 		p.executor.Run(authHandlers.NewLogoutHandler(p.commandExecutor)))
 }
 
 func (p *Backoffice) registerAdmins(g *gin.RouterGroup) {
 	a := g.Group("/users/:user_id")
-	a.Use(middlewares.Authentication(p.queryBus, p.cookieOrigins), middlewares.RoleMiddleware(vo.SystemAdministratorRole), path_params.UserIdParam())
+	a.Use(p.authentication.Access(authentication.UsersOnly), middlewares.RoleMiddleware(vo.SystemAdministratorRole), path_params.UserIdParam())
 	a.PUT("", p.executor.Run(userHandlers.NewCreateUserHandler(p.commandExecutor, ids.UserIdFromContext, helpers.UserIdFromAuthor)))
 	a.GET("", p.executor.Run(userHandlers.NewGetUserHandler(p.queryBus, ids.UserIdFromContext, helpers.AuthorFromContext)))
 	a.DELETE("", p.executor.Run(userHandlers.NewSoftDeleteUserHandler(p.commandExecutor, ids.UserIdFromContext, helpers.AuthorFromContext)))
@@ -91,7 +98,7 @@ func (p *Backoffice) registerAdmins(g *gin.RouterGroup) {
 
 func (p *Backoffice) registerUsers(g *gin.RouterGroup) {
 	u := g.Group("/users")
-	u.Use(middlewares.Authentication(p.queryBus, p.cookieOrigins), middlewares.RoleMiddleware(vo.SystemAdministratorRole, vo.SubscriptionUserRole), path_params.UserIdFromAuthor())
+	u.Use(p.authentication.Access(authentication.UsersOnly), middlewares.RoleMiddleware(vo.SystemAdministratorRole, vo.SubscriptionUserRole), path_params.UserIdFromAuthor())
 	u.GET("", middlewares.RoleMiddleware(vo.SystemAdministratorRole), p.executor.Run(userHandlers.NewListUsersHandler(p.queryBus, ids.UserIdFromContext)))
 	u.GET("/me", p.executor.Run(userHandlers.NewGetCurrentUserHandler(p.queryBus, helpers.AuthorFromContext)))
 	u.DELETE("", p.executor.Run(userHandlers.NewSoftDeleteUserHandler(p.commandExecutor, ids.UserIdFromContext, helpers.AuthorFromContext)))
@@ -100,7 +107,7 @@ func (p *Backoffice) registerUsers(g *gin.RouterGroup) {
 
 func (p *Backoffice) registerSubscriptions(g *gin.RouterGroup) {
 	r := g.Group("/subscriptions")
-	r.Use(middlewares.Authentication(p.queryBus, p.cookieOrigins))
+	r.Use(p.authentication.Access(authentication.UsersOnly))
 	h := subscriptionHandlers.NewHandler(p.commandExecutor, helpers.AuthorFromContext)
 	r.GET("", p.executor.Run(subscriptionHandlers.NewListHandler(p.queryBus, helpers.AuthorFromContext)))
 	r.Use(middlewares.RoleMiddleware(vo.SystemAdministratorRole))
@@ -114,7 +121,7 @@ func (p *Backoffice) registerSubscriptions(g *gin.RouterGroup) {
 
 func (p *Backoffice) registerSubscriptionResources(g *gin.RouterGroup) {
 	resources := g.Group("")
-	resources.Use(middlewares.Authentication(p.queryBus, p.cookieOrigins), middlewares.RoleMiddleware(vo.SystemAdministratorRole, vo.SubscriptionUserRole))
+	resources.Use(p.authentication.Access(authentication.UsersOnly), middlewares.RoleMiddleware(vo.SystemAdministratorRole, vo.SubscriptionUserRole))
 	resources.GET("/protected-resources", p.executor.Run(prHandlers.NewListProtectedResourcesHandler(p.queryBus)))
 	resources.GET("/clients", p.executor.Run(clientHandlers.NewListClientsHandler(p.queryBus)))
 
@@ -164,18 +171,18 @@ func (p *Backoffice) registerSubscriptionResources(g *gin.RouterGroup) {
 
 func (p *Backoffice) registerIdentityProviders(g *gin.RouterGroup) {
 	idp := g.Group("/identity-providers")
-	idp.Use(middlewares.Authentication(p.queryBus, p.cookieOrigins), middlewares.RoleMiddleware(vo.SystemAdministratorRole))
+	idp.Use(p.authentication.Access(authentication.UsersOnly), middlewares.RoleMiddleware(vo.SystemAdministratorRole))
 	idp.POST("", p.executor.Run(idpHandlers.NewCreateIdentityProviderHandler(p.commandExecutor)))
 }
 
 func (p *Backoffice) registerErrorLogs(g *gin.RouterGroup) {
 	e := g.Group("/errors")
-	e.Use(middlewares.Authentication(p.queryBus, p.cookieOrigins), middlewares.RoleMiddleware(vo.SystemAdministratorRole))
+	e.Use(p.authentication.Access(authentication.UsersOnly), middlewares.RoleMiddleware(vo.SystemAdministratorRole))
 	e.GET("", p.executor.Run(errorLogHandlers.NewListErrorLogsHandler(p.queryBus)))
 }
 
 func (p *Backoffice) registerEventLogs(g *gin.RouterGroup) {
 	e := g.Group("/events")
-	e.Use(middlewares.Authentication(p.queryBus, p.cookieOrigins), middlewares.RoleMiddleware(vo.SystemAdministratorRole))
+	e.Use(p.authentication.Access(authentication.UsersOnly), middlewares.RoleMiddleware(vo.SystemAdministratorRole))
 	e.GET("", p.executor.Run(eventLogHandlers.NewListEventLogsHandler(p.queryBus)))
 }

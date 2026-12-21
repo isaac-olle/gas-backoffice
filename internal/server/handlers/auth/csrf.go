@@ -5,7 +5,7 @@ import (
 
 	"github.com/gin-gonic/gin"
 	"github.com/isaac-olle/gas-backoffice/internal/bounded_contexts/backoffice/auth/application/get_csrf_token"
-	"github.com/isaac-olle/gas-backoffice/internal/server/middlewares/authenticators"
+	"github.com/isaac-olle/gas-backoffice/internal/server/middlewares/authentication"
 	"github.com/isaac-olle/gas-backoffice/internal/shared/buses/query"
 )
 
@@ -14,8 +14,8 @@ type CSRFHandler struct{ queries query.Bus }
 func NewCSRFHandler(queries query.Bus) *CSRFHandler { return &CSRFHandler{queries: queries} }
 
 func (h *CSRFHandler) Execute(c *gin.Context) (any, error) {
-	accessToken, _ := c.Cookie(authenticators.AccessTokenCookieName)
-	refreshToken, _ := c.Cookie(authenticators.RefreshTokenCookieName)
+	accessToken, _ := c.Cookie(authentication.AccessTokenCookieName)
+	refreshToken, _ := c.Cookie(authentication.RefreshTokenCookieName)
 	return h.queries.Dispatch(c.Request.Context(), get_csrf_token.NewQuery(accessToken, refreshToken))
 }
 

@@ -12,7 +12,7 @@ import (
 	"github.com/isaac-olle/gas-backoffice/internal/bounded_contexts/backoffice/auth/application/refresh_session"
 	"github.com/isaac-olle/gas-backoffice/internal/server/handlers/auth"
 	"github.com/isaac-olle/gas-backoffice/internal/server/handlers/handlerstest"
-	"github.com/isaac-olle/gas-backoffice/internal/server/middlewares/authenticators"
+	"github.com/isaac-olle/gas-backoffice/internal/server/middlewares/authentication"
 	"github.com/isaac-olle/gas-backoffice/internal/shared/app_errors"
 )
 
@@ -38,7 +38,7 @@ func TestRefreshHandler_Execute(t *testing.T) {
 			h := auth.NewRefreshHandler(queries)
 			_, c := handlerstest.NewCtx(http.MethodPost, nil)
 			if tt.token != "" {
-				c.Request.AddCookie(&http.Cookie{Name: authenticators.RefreshTokenCookieName, Value: tt.token})
+				c.Request.AddCookie(&http.Cookie{Name: authentication.RefreshTokenCookieName, Value: tt.token})
 			}
 			result, err := h.Execute(c)
 			if tt.wantErr {
@@ -51,15 +51,15 @@ func TestRefreshHandler_Execute(t *testing.T) {
 			assert.Equal(t, http.StatusNoContent, c.Writer.Status())
 			cookies := (&http.Response{Header: c.Writer.Header()}).Cookies()
 			require.Len(t, cookies, 3)
-			assert.Equal(t, authenticators.AccessTokenCookieName, cookies[0].Name)
+			assert.Equal(t, authentication.AccessTokenCookieName, cookies[0].Name)
 			assert.Equal(t, "access-token", cookies[0].Value)
 			assert.Equal(t, "/", cookies[0].Path)
-			assert.Equal(t, authenticators.RefreshTokenCookieName, cookies[1].Name)
+			assert.Equal(t, authentication.RefreshTokenCookieName, cookies[1].Name)
 			assert.Equal(t, "new-refresh-token", cookies[1].Value)
 			assert.Equal(t, "/v1/backoffice/auth", cookies[1].Path)
 			assert.InDelta(t, 1200, cookies[0].MaxAge, 5)
 			assert.Equal(t, cookies[0].MaxAge, cookies[1].MaxAge)
-			assert.Equal(t, authenticators.RefreshTokenCookieName, cookies[2].Name)
+			assert.Equal(t, authentication.RefreshTokenCookieName, cookies[2].Name)
 			assert.Equal(t, "/", cookies[2].Path)
 			assert.Equal(t, -1, cookies[2].MaxAge)
 			for _, cookie := range cookies {
@@ -80,7 +80,7 @@ func TestRefreshHandlerMissingTokenCause(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			_, ctx := handlerstest.NewCtx(http.MethodPost, nil)
 			if emptyCookie {
-				ctx.Request.AddCookie(&http.Cookie{Name: authenticators.RefreshTokenCookieName, Value: ""})
+				ctx.Request.AddCookie(&http.Cookie{Name: authentication.RefreshTokenCookieName, Value: ""})
 			}
 			_, err := auth.NewRefreshHandler(nil).Execute(ctx)
 			var appError *app_errors.AppError

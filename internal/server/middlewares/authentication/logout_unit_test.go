@@ -1,4 +1,4 @@
-package middlewares_test
+package authentication_test
 
 import (
 	"context"
@@ -10,8 +10,7 @@ import (
 
 	"github.com/gin-gonic/gin"
 	"github.com/isaac-olle/gas-backoffice/internal/bounded_contexts/backoffice/auth"
-	"github.com/isaac-olle/gas-backoffice/internal/server/middlewares"
-	"github.com/isaac-olle/gas-backoffice/internal/server/middlewares/authenticators"
+	"github.com/isaac-olle/gas-backoffice/internal/server/middlewares/authentication"
 	"github.com/isaac-olle/gas-backoffice/internal/shared/app_errors"
 	"github.com/isaac-olle/gas-backoffice/internal/shared/domain/vo"
 	"github.com/isaac-olle/gas-backoffice/internal/shared/domain/vo/ids"
@@ -77,14 +76,14 @@ func TestSessionAuthentication(t *testing.T) {
 			reached := false
 			var gotID ids.SessionId
 			router := gin.New()
-			router.POST("/logout", middlewares.SessionAuthentication(resolver), func(c *gin.Context) {
+			router.POST("/logout", authentication.ResolveLogoutSession(resolver), func(c *gin.Context) {
 				reached = true
 				gotID, _ = ids.SessionIdFromContext(c.Request.Context())
 				c.Status(http.StatusNoContent)
 			})
 			req := httptest.NewRequest(http.MethodPost, "/logout", nil)
-			req.AddCookie(&http.Cookie{Name: authenticators.AccessTokenCookieName, Value: "access"})
-			req.AddCookie(&http.Cookie{Name: authenticators.RefreshTokenCookieName, Value: "refresh"})
+			req.AddCookie(&http.Cookie{Name: authentication.AccessTokenCookieName, Value: "access"})
+			req.AddCookie(&http.Cookie{Name: authentication.RefreshTokenCookieName, Value: "refresh"})
 			req.Header.Set("X-CSRF-Token", tt.csrf)
 			w := httptest.NewRecorder()
 			router.ServeHTTP(w, req)

@@ -8,7 +8,7 @@ import (
 	"github.com/isaac-olle/gas-backoffice/internal/bounded_contexts/backoffice/auth/application/logout"
 	"github.com/isaac-olle/gas-backoffice/internal/server/handlers/auth"
 	"github.com/isaac-olle/gas-backoffice/internal/server/handlers/handlerstest"
-	"github.com/isaac-olle/gas-backoffice/internal/server/middlewares/authenticators"
+	"github.com/isaac-olle/gas-backoffice/internal/server/middlewares/authentication"
 	"github.com/isaac-olle/gas-backoffice/internal/shared/domain/vo/ids"
 	"github.com/stretchr/testify/mock"
 	"github.com/stretchr/testify/require"
@@ -41,7 +41,7 @@ func TestLogoutHandlerDeletesAuthenticatedSession(t *testing.T) {
 			require.NoError(t, err)
 			require.NoError(t, handler.Success(c, nil))
 			require.Equal(t, http.StatusNoContent, c.Writer.Status())
-			require.Contains(t, w.Header().Get("Set-Cookie"), authenticators.AccessTokenCookieName+"=")
+			require.Contains(t, w.Header().Get("Set-Cookie"), authentication.AccessTokenCookieName+"=")
 		})
 	}
 }

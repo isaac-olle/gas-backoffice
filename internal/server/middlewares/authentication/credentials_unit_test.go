@@ -1,4 +1,4 @@
-package authenticators_test
+package authentication
 
 import (
 	"net/http"
@@ -8,13 +8,11 @@ import (
 	"github.com/gin-gonic/gin"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
-
-	"github.com/isaac-olle/gas-backoffice/internal/server/middlewares/authenticators"
 )
 
 func newCtx(t *testing.T, setup func(r *http.Request)) *gin.Context {
 	t.Helper()
-	gin.SetMode(gin.TestMode)
+
 	c, _ := gin.CreateTestContext(httptest.NewRecorder())
 	c.Request = httptest.NewRequest(http.MethodGet, "/", nil)
 	setup(c.Request)
@@ -46,9 +44,8 @@ func TestBearerAuthenticator(t *testing.T) {
 					r.Header.Set("Authorization", tt.header)
 				}
 			})
-			authenticator := authenticators.NewBearerAuthenticator()
-			assert.Equal(t, tt.header != "", authenticator.CanProcess(c))
-			token, err := authenticator.Token(c)
+
+			token, err := BearerToken(c)
 			if tt.wantErr {
 				assert.Error(t, err)
 				return
@@ -63,7 +60,7 @@ func TestCookieAuthenticator(t *testing.T) {
 	t.Parallel()
 
 	const origin = "https://backoffice.example.com"
-	authenticator := authenticators.NewCookieAuthenticator([]string{origin})
+
 	for _, tt := range []struct {
 		name          string
 		origins       []string
@@ -81,32 +78,32 @@ func TestCookieAuthenticator(t *testing.T) {
 			c := newCtx(t, func(r *http.Request) {
 				r.Header["Origin"] = tt.origins
 				r.Header["Authorization"] = tt.authorization
-				r.AddCookie(&http.Cookie{Name: authenticators.AccessTokenCookieName, Value: "abc"})
+				r.AddCookie(&http.Cookie{Name: AccessTokenCookieName, Value: "abc"})
 			})
-			assert.Equal(t, tt.want, authenticator.CanProcess(c))
+			assert.Equal(t, tt.want, hasOrigin(c, []string{origin}))
 		})
 	}
 
 	t.Run("missing_cookie_errors", func(t *testing.T) {
 		t.Parallel()
 		c := newCtx(t, func(r *http.Request) {})
-		_, err := authenticator.Token(c)
+		_, err := cookieToken(c)
 		assert.Error(t, err)
 	})
 
 	t.Run("ignores_bearer_header", func(t *testing.T) {
 		t.Parallel()
 		c := newCtx(t, func(r *http.Request) { r.Header.Set("Authorization", "Bearer abc") })
-		_, err := authenticator.Token(c)
+		_, err := cookieToken(c)
 		assert.Error(t, err)
 	})
 
 	t.Run("cookie_returns_token", func(t *testing.T) {
 		t.Parallel()
 		c := newCtx(t, func(r *http.Request) {
-			r.AddCookie(&http.Cookie{Name: authenticators.AccessTokenCookieName, Value: "abc"})
+			r.AddCookie(&http.Cookie{Name: AccessTokenCookieName, Value: "abc"})
 		})
-		token, err := authenticator.Token(c)
+		token, err := cookieToken(c)
 		require.NoError(t, err)
 		assert.Equal(t, "abc", token)
 	})

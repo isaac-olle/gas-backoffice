@@ -12,7 +12,7 @@ import (
 	authHandlers "github.com/isaac-olle/gas-backoffice/internal/server/handlers/auth"
 	"github.com/isaac-olle/gas-backoffice/internal/server/handlers/handlerstest"
 	"github.com/isaac-olle/gas-backoffice/internal/server/middlewares"
-	"github.com/isaac-olle/gas-backoffice/internal/server/middlewares/authenticators"
+	"github.com/isaac-olle/gas-backoffice/internal/server/middlewares/authentication"
 	"github.com/stretchr/testify/mock"
 )
 
@@ -23,8 +23,8 @@ func TestCSRFHandlerDispatchesSessionCookies(t *testing.T) {
 	w := httptest.NewRecorder()
 	c, _ := gin.CreateTestContext(w)
 	c.Request = httptest.NewRequest(http.MethodGet, "/v1/backoffice/auth/csrf", nil)
-	c.Request.AddCookie(&http.Cookie{Name: authenticators.AccessTokenCookieName, Value: "expired"})
-	c.Request.AddCookie(&http.Cookie{Name: authenticators.RefreshTokenCookieName, Value: "refresh"})
+	c.Request.AddCookie(&http.Cookie{Name: authentication.AccessTokenCookieName, Value: "expired"})
+	c.Request.AddCookie(&http.Cookie{Name: authentication.RefreshTokenCookieName, Value: "refresh"})
 
 	result, err := handler.Execute(c)
 	require.NoError(t, err)

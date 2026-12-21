@@ -1,4 +1,4 @@
-package middlewares_test
+package authentication_test
 
 import (
 	"context"
@@ -16,9 +16,10 @@ import (
 	"github.com/isaac-olle/gas-backoffice/internal/bounded_contexts/backoffice/auth/application/authenticate"
 	authDomainServices "github.com/isaac-olle/gas-backoffice/internal/bounded_contexts/backoffice/auth/domain_services"
 	authInfra "github.com/isaac-olle/gas-backoffice/internal/bounded_contexts/backoffice/auth/infrastructure"
+	"github.com/isaac-olle/gas-backoffice/internal/bounded_contexts/protocol/session"
 	verifyJwt "github.com/isaac-olle/gas-backoffice/internal/bounded_contexts/security/key_pairs/application/verify_jwt"
 	"github.com/isaac-olle/gas-backoffice/internal/server/middlewares"
-	"github.com/isaac-olle/gas-backoffice/internal/server/middlewares/authenticators"
+	"github.com/isaac-olle/gas-backoffice/internal/server/middlewares/authentication"
 	"github.com/isaac-olle/gas-backoffice/internal/shared/buses/query"
 	queryInfra "github.com/isaac-olle/gas-backoffice/internal/shared/buses/query/infrastructure"
 	"github.com/isaac-olle/gas-backoffice/internal/shared/domain/vo"
@@ -87,7 +88,7 @@ func TestAuthenticationRequiresBackofficeAccessToken(t *testing.T) {
 	verifier := &recordingVerifier{result: validClaims()}
 	bus := authenticationBus(verifier, issuer, &accessSessions{active: true})
 	router := gin.New()
-	router.GET("/", middlewares.Authentication(bus, nil), func(c *gin.Context) {
+	router.GET("/", authentication.New(bus, "", nil, nil).Access(authentication.UsersOnly), func(c *gin.Context) {
 		c.Status(http.StatusNoContent)
 	})
 	request := httptest.NewRequest(http.MethodGet, "/", nil)
@@ -184,7 +185,7 @@ func TestAuthentication(t *testing.T) {
 			nextCalled := false
 			var gotAuthor *vo.UserAuthor
 			r := gin.New()
-			r.Handle(method, "/test", middlewares.RequireAllowedOrigin([]string{frontendOrigin, bearerOrigin}), middlewares.Authentication(bus, []string{frontendOrigin}), func(c *gin.Context) {
+			r.Handle(method, "/test", middlewares.RequireAllowedOrigin([]string{frontendOrigin, bearerOrigin}), authentication.New(bus, "", []string{frontendOrigin, bearerOrigin}, []string{frontendOrigin}).Access(authentication.UsersOnly), func(c *gin.Context) {
 				nextCalled = true
 				gotAuthor, _ = vo.AuthorFromContext(c.Request.Context())
 				c.Status(http.StatusOK)
@@ -202,7 +203,7 @@ func TestAuthentication(t *testing.T) {
 				req.Header.Set("Authorization", *tt.authHeader)
 			}
 			if tt.cookie != "" {
-				req.AddCookie(&http.Cookie{Name: authenticators.AccessTokenCookieName, Value: tt.cookie})
+				req.AddCookie(&http.Cookie{Name: authentication.AccessTokenCookieName, Value: tt.cookie})
 			}
 			r.ServeHTTP(httptest.NewRecorder(), req)
 
@@ -213,6 +214,84 @@ func TestAuthentication(t *testing.T) {
 				assert.Equal(t, userSub, gotAuthor.Id.String())
 				assert.Equal(t, userSub, gotAuthor.AdminId.String())
 			}
+		})
+	}
+}
+
+func TestSharedRouteVerifiesProtocolBearer(t *testing.T) {
+	t.Parallel()
+	const audience = "gas"
+	const token = "protocol-token"
+	for _, tc := range []struct {
+		name, origin, cookie         string
+		wantVerification, wantClient bool
+	}{
+		{name: "machine without origin", wantVerification: true, wantClient: true},
+		{name: "machine from cookie origin without cookie", origin: frontendOrigin, wantVerification: true, wantClient: true},
+		{name: "cookie takes precedence over machine bearer", origin: frontendOrigin, cookie: "invalid"},
+		{name: "cookie from bearer origin rejected before verification", origin: bearerOrigin, cookie: "invalid"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			verifier := &recordingVerifier{result: map[string]any{"client_id": userSub, "sub": userSub, "scope": "scopes:read"}}
+			bus := queryInfra.NewQueryBus()
+			bus.Register(verifyJwt.QueryType, verifier)
+			router := gin.New()
+			called := false
+			access := authentication.New(bus, audience, []string{frontendOrigin, bearerOrigin}, []string{frontendOrigin})
+			router.GET("/", access.Access(authentication.UsersAndClients), func(c *gin.Context) {
+				called = true
+				client, ok := vo.ClientActorFromContext(c.Request.Context())
+				require.True(t, ok)
+				require.Equal(t, userSub, client.String())
+				require.True(t, vo.HasScope(c.Request.Context(), "scopes:read"))
+			})
+			req := httptest.NewRequest(http.MethodGet, "/", nil)
+			req.Header.Set("Authorization", "Bearer "+token)
+			if tc.origin != "" {
+				req.Header.Set("Origin", tc.origin)
+			}
+			if tc.cookie != "" {
+				req.AddCookie(&http.Cookie{Name: authentication.AccessTokenCookieName, Value: tc.cookie})
+			}
+			router.ServeHTTP(httptest.NewRecorder(), req)
+			require.Equal(t, tc.wantClient, called)
+			require.Equal(t, tc.wantVerification, verifier.called)
+			if tc.wantVerification {
+				require.Equal(t, verifyJwt.NewQuery(token).WithExpectedClaim("iss", audience).WithExpectedClaim("aud", audience).WithExpectedClaim("typ", session.MachineAccessTokenType).WithVerifyExpiration().WithClaimsToReturn(map[string]any{"client_id": nil, "sub": nil, "scope": nil}), verifier.verify)
+			}
+		})
+	}
+}
+
+func TestSharedRouteAcceptsSessionBearerOnlyFromAdmittedBearerOrigin(t *testing.T) {
+	t.Parallel()
+	actor := ids.NewUserId()
+	user := vo.NewAuthContext(actor, actor, vo.SubscriptionUserRole, nil, ids.NewSessionId(), "", nil)
+	for _, origin := range []string{bearerOrigin, frontendOrigin, "", "https://other.example.com"} {
+		t.Run("origin="+origin, func(t *testing.T) {
+			machine := &recordingVerifier{err: errors.New("not a protocol access token")}
+			bus := queryInfra.NewQueryBus()
+			bus.Register(verifyJwt.QueryType, machine)
+			bus.Register(authenticate.QueryType, &recordingVerifier{result: user})
+			access := authentication.New(bus, "gas", []string{frontendOrigin, bearerOrigin}, []string{frontendOrigin})
+			router := gin.New()
+			called := false
+			router.GET("/", access.Access(authentication.UsersAndClients), func(c *gin.Context) {
+				called = true
+				author, ok := vo.AuthorFromContext(c.Request.Context())
+				require.True(t, ok)
+				require.Equal(t, actor, author.Id)
+				_, ok = vo.ClientActorFromContext(c.Request.Context())
+				require.False(t, ok)
+			})
+			req := httptest.NewRequest(http.MethodGet, "/", nil)
+			if origin != "" {
+				req.Header.Set("Origin", origin)
+			}
+			req.Header.Set("Authorization", "Bearer user-token")
+			router.ServeHTTP(httptest.NewRecorder(), req)
+			require.True(t, machine.called)
+			require.Equal(t, origin == bearerOrigin, called)
 		})
 	}
 }
