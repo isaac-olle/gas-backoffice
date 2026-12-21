@@ -6,7 +6,7 @@ import (
 	"net/http"
 	"testing"
 
-	aggregate "github.com/isaac-olle/gas-backoffice/internal/bounded_contexts/backoffice/users"
+	aggregate "github.com/isaac-olle/gas-backoffice/internal/bounded_contexts/user_manager/users"
 	"github.com/isaac-olle/gas-backoffice/internal/server/handlers/handlerstest"
 	"github.com/isaac-olle/gas-backoffice/internal/server/handlers/helpers"
 	"github.com/isaac-olle/gas-backoffice/internal/server/handlers/users"

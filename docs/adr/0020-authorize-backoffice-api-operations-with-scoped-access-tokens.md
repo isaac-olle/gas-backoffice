@@ -4,7 +4,7 @@ Status: Proposed
 
 ## Context
 
-Federated login establishes a user session. GAS already issues its own backoffice access token with a signed `scope` claim, and the backoffice authenticates it against the session. Data routes use roles and subscription access. The route provider does not install the existing scope middleware. Separately, the protocol's client credentials flow already requires explicit scopes, checks them against the client and issues an access token for the selected resource. Today the backoffice authentication middleware resolves a user even for bearer requests. A machine therefore needs an API authorization policy and a machine authentication path. [Session token issuer](../../internal/bounded_contexts/backoffice/auth/infrastructure/bus_token_generator.go), [client credentials grant](../../internal/bounded_contexts/protocol/session/application/token/flows/client_credentials_grant.go) and [routes](../../internal/server/route_providers/backoffice.go).
+Federated login establishes a user session. GAS already issues its own backoffice access token with a signed `scope` claim, and the backoffice authenticates it against the session. Data routes use roles and subscription access. The route provider does not install the existing scope middleware. Separately, the protocol's client credentials flow already requires explicit scopes, checks them against the client and issues an access token for the selected resource. Today the backoffice authentication middleware resolves a user even for bearer requests. A machine therefore needs an API authorization policy and a machine authentication path. [Session token issuer](../../internal/bounded_contexts/user_manager/auth/infrastructure/bus_token_generator.go), [client credentials grant](../../internal/bounded_contexts/protocol/session/application/token/flows/client_credentials_grant.go) and [routes](../../internal/server/route_providers/backoffice.go).
 
 ## Decision
 
@@ -15,31 +15,39 @@ Federated login establishes a user session. GAS already issues its own backoffic
 
 ## Credentials accepted by each route
 
-The Gas Backoffice API is the protected resource. Its first management client is Gas Backoffice Frontend. The frontend uses the existing authorization-code login and backoffice session cookie, with CSRF on writes and the signed-in user as actor. Its association to the resource grants no machine authority. A machine obtains its access token from the protocol token endpoint and presents that exact bearer token directly to a management operation. There is no token exchange, backoffice login or user session on this path.
+The Gas Backoffice API is the protected resource. Its first management client is Gas User Manager. The browser uses user manager's authorization-code login and session cookie, with CSRF on writes and the signed-in user as actor. Machine access requires a client-credentials access token from the protocol token endpoint, presented directly as a bearer token.
 
 ## Middleware implementation
 
-Use one access middleware for protected operations. Each route declares `UsersOnly` or `UsersAndClients`. This keeps credential selection in one place and makes machine access explicit at route registration.
+Each protected route declares exactly one credential policy. OnlyUsers accepts the session token issued by user manager via cookie. OnlyClients accepts a client-credentials access token issued by protocol via bearer. Backoffice delegates user authentication to user manager, and audit uses the same session authentication with an administrator role requirement.
 
-On user-only routes, the allowed-origin middleware runs first. Cookie origins require a GAS session cookie. Other admitted origins use a GAS session bearer. On shared routes, a present access cookie takes precedence and requires an allowed cookie origin. An invalid cookie ends authentication. With no cookie, verify the bearer against the protocol machine access-token profile. If verification fails, only an admitted non-cookie origin can try the GAS user-session verifier. Cookie-authenticated writes require CSRF validation.
+The route middleware extracts the credential and supplies the verification strategy to the shared token authenticator. The authenticator hands the token to that strategy and applies the resulting authenticated request context. Session and machine verification receive a Go context and token. The session path also receives the CSRF proof and whether it is required.
 
-Authorization follows authentication. The route applies its role or scope policy to the resulting actor. Logout uses a dedicated session resolver in the same authentication package so an expired access token can be recovered using the refresh cookie during logout.
+OnlyUsers resolves a GAS session from its cookie and checks the allowed browser origin. Cookie-authenticated writes require CSRF validation. OnlyClients verifies a bearer against the protocol machine access-token profile. Callback, CSRF, refresh and logout use dedicated origin gates.
+
+Authorization follows authentication. A user-only route may pass a RoleMiddleware configured with its allowed roles to `OnlyUsers`. Role and scope middleware can apply additional checks to the resulting actor on individual operations. Logout uses a dedicated session resolver in the same authentication package so an expired access token can be recovered using the refresh cookie during logout.
 
 ### Implementation inventory
 
 | File | Types and responsibilities |
 | --- | --- |
-| internal/server/middlewares/authentication/access.go | Access selects the credential and resolves the user or machine actor according to the route policy. |
-| internal/server/middlewares/scope_middleware.go | ManagementScopeMiddleware applies the operation permission for the authenticated actor. |
+| internal/server/middlewares/authentication/authenticators/user_manager.go | UserManager verifies the session and its CSRF proof where required. |
+| internal/server/middlewares/authentication/authenticators/backoffice.go | Backoffice verifies the protocol token using the configured Gas Backoffice audience. |
+| internal/server/middlewares/authentication/only_users.go | UserManager exposes OnlyUsers, which extracts the cookie and checks browser origin. |
+| internal/server/middlewares/authentication/only_clients.go | Backoffice exposes OnlyClients, which extracts the bearer, and delegates OnlyUsers to UserManager. |
+| internal/server/middlewares/authentication/jwt_authenticator.go | The injected JWTAuthenticator receives the token and verification strategy on each call and installs the authenticated context. |
+| internal/server/middlewares/scope_middleware.go | ScopeMiddleware is available to enforce the scope declared by a route. |
 | internal/shared/domain/vo/client_actor.go | Typed request context for the client ID. |
 | internal/bounded_contexts/protocol/session/token_claims.go | MachineAccessTokenType identifies access tokens issued through client credentials. |
 | internal/bounded_contexts/protocol/session/infrastructure/bus_access_token_generator.go | BusAccessTokenGenerator signs the machine token type. |
 | internal/bounded_contexts/backoffice/scopes/application/get/{query,service}.go | Query carries the machine actor and its token scopes. Service checks the live grant and the actual parent of the scope. |
 | internal/server/handlers/scopes/get_scope.go | GetScopeHandler passes the resolved actor to the query. |
-| internal/server/route_providers/backoffice.go | Backoffice registers GET /v1/backoffice/scopes/:scope_id with the shared policy. |
+| internal/server/route_providers/backoffice.go | Backoffice registers GET /v1/backoffice/scopes/:scope_id for users. Machine route selection is pending. |
+| internal/server/route_providers/user_manager.go | UserManager uses its own cookie middleware for subscription, membership and user routes. |
+| internal/server/route_providers/audit.go | Audit owns the system-administrator policy for event and error logs and uses UserManager to authenticate the session. |
 | cmd/api/bootstrap/bootstrap.go and cmd/api/bootstrap/modules/backoffice.go | Bootstrap supplies the configured GAS audience and live grant check. |
 
-The browser cookie path retains the configured origin checks and session validation. A valid machine bearer uses the signed token and the route policy, independent of Origin. The client aggregate stores no origin or transport preference. The protocol token discriminator is required on the machine path, so clients obtain a newly issued access token after rollout. Existing browser bearer authentication retains its allowed-origin policy.
+The browser cookie path checks the configured origin and validates the session. A valid machine bearer uses the signed token and the route policy, independent of Origin. The protocol token discriminator is required on the machine path, so clients obtain a newly issued access token after rollout. User integrations sending a backoffice session token as a bearer must use the session cookie after cutover.
 
 ## Alternatives considered
 
@@ -47,7 +55,7 @@ Giving a machine a synthetic user role would reuse today's middleware but would 
 
 ## Consequences
 
-The eight permissions in ADR-019 cover its resource-management use cases. Other backoffice operations need their own policy before they can accept limited clients. The frontend keeps its OIDC-only seed grants until a reviewed workflow requires more. Moving a frontend action to scoped authorization requires coordinated changes to grants, token issuance and API enforcement.
+The eight permissions in ADR-019 cover its resource-management use cases. Other backoffice operations need their own policy before they can accept limited clients. The seed grants the eight permissions to the Gas User Manager OAuth client alongside its OIDC scopes. Moving a frontend action to scoped authorization still requires session token issuance and API enforcement for that operation.
 
 ## Plan
 

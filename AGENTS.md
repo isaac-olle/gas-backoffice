@@ -321,6 +321,10 @@ v2/tests/{unit,integration}/, v2/tests/support.py
 
 ## 14. Composition root
 
+- Go backoffice HTTP routes keep their public prefix and have separate `user_manager`, `backoffice`, and
+  `audit` providers and PostgreSQL schemas. User manager owns session authentication.
+  See [ADR-021](docs/adr/0021-separate-user-management-backoffice-and-audit.md).
+
 - Everything is wired in one place (`cmd/api/bootstrap/modules/<bc>.go`; Iqana: `v2/iqana/bootstrap.py`):
   repositories → Finders and domain services → services → bus handlers or event handlers → routes.
   Shared singletons are created once and injected.
@@ -329,6 +333,10 @@ v2/tests/{unit,integration}/, v2/tests/support.py
   needs a server restart.
 
 ## 15. Tests
+
+For a specific linter diagnostic or test failure supplied by the user, use
+[fix-reported-failure](.claude/skills/fix-reported-failure/SKILL.md). This workflow overrides the general
+verification scope below. Run the full linter or test suite only when the user requests it.
 
 Follow the `tests` skill (`.claude/skills/tests/`).
 

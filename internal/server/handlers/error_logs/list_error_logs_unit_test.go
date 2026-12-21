@@ -5,7 +5,7 @@ import (
 	"net/http"
 	"testing"
 
-	errorLogAggregate "github.com/isaac-olle/gas-backoffice/internal/bounded_contexts/backoffice/error_logs"
+	errorLogAggregate "github.com/isaac-olle/gas-backoffice/internal/bounded_contexts/audit/error_logs"
 	"github.com/isaac-olle/gas-backoffice/internal/server/handlers/error_logs"
 	"github.com/isaac-olle/gas-backoffice/internal/server/handlers/handlerstest"
 	"github.com/isaac-olle/gas-backoffice/internal/server/handlers/helpers"

@@ -26,7 +26,7 @@
   ],
   "client": {
     "id": "${GAS_BACKOFFICE_CLIENT_ID}",
-    "name": "Gas Backoffice Frontend",
+    "name": "Gas User Manager",
     "redirect_uris": ["${GAS_BACKOFFICE_CLIENT_REDIRECT_URI}"],
     "secret": "${GAS_BACKOFFICE_CLIENT_SECRET}"
   },

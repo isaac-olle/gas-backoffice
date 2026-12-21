@@ -12,14 +12,15 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/isaac-olle/gas-backoffice/internal/bounded_contexts/backoffice/auth"
-	"github.com/isaac-olle/gas-backoffice/internal/bounded_contexts/backoffice/auth/application/authenticate"
-	authDomainServices "github.com/isaac-olle/gas-backoffice/internal/bounded_contexts/backoffice/auth/domain_services"
-	authInfra "github.com/isaac-olle/gas-backoffice/internal/bounded_contexts/backoffice/auth/infrastructure"
 	"github.com/isaac-olle/gas-backoffice/internal/bounded_contexts/protocol/session"
 	verifyJwt "github.com/isaac-olle/gas-backoffice/internal/bounded_contexts/security/key_pairs/application/verify_jwt"
+	"github.com/isaac-olle/gas-backoffice/internal/bounded_contexts/user_manager/auth"
+	"github.com/isaac-olle/gas-backoffice/internal/bounded_contexts/user_manager/auth/application/authenticate"
+	authDomainServices "github.com/isaac-olle/gas-backoffice/internal/bounded_contexts/user_manager/auth/domain_services"
+	authInfra "github.com/isaac-olle/gas-backoffice/internal/bounded_contexts/user_manager/auth/infrastructure"
 	"github.com/isaac-olle/gas-backoffice/internal/server/middlewares"
 	"github.com/isaac-olle/gas-backoffice/internal/server/middlewares/authentication"
+	"github.com/isaac-olle/gas-backoffice/internal/server/middlewares/authentication/authenticators"
 	"github.com/isaac-olle/gas-backoffice/internal/shared/buses/query"
 	queryInfra "github.com/isaac-olle/gas-backoffice/internal/shared/buses/query/infrastructure"
 	"github.com/isaac-olle/gas-backoffice/internal/shared/domain/vo"
@@ -88,11 +89,12 @@ func TestAuthenticationRequiresBackofficeAccessToken(t *testing.T) {
 	verifier := &recordingVerifier{result: validClaims()}
 	bus := authenticationBus(verifier, issuer, &accessSessions{active: true})
 	router := gin.New()
-	router.GET("/", authentication.New(bus, "", nil, nil).Access(authentication.UsersOnly), func(c *gin.Context) {
+	router.GET("/", authentication.NewUserManager(authentication.JWTAuthenticator{}, authenticators.NewUserManager(bus), []string{frontendOrigin}, []string{frontendOrigin}).OnlyUsers(nil), func(c *gin.Context) {
 		c.Status(http.StatusNoContent)
 	})
 	request := httptest.NewRequest(http.MethodGet, "/", nil)
-	request.Header.Set("Authorization", "Bearer "+token)
+	request.Header.Set("Origin", frontendOrigin)
+	request.AddCookie(&http.Cookie{Name: authentication.AccessTokenCookieName, Value: token})
 	response := httptest.NewRecorder()
 
 	router.ServeHTTP(response, request)
@@ -146,30 +148,39 @@ func TestAuthentication(t *testing.T) {
 		method     string
 		csrf       string
 		revoked    bool
+		roles      []vo.Role
 	}{
 		{name: "cookie_origin_uses_cookie", origin: frontendOrigin, cookie: "cookie-token", busResult: validClaims(), wantNext: true, wantVerify: true},
+		{
+			name: "cookie_session_matches_one_of_the_roles", origin: frontendOrigin, cookie: "cookie-token",
+			busResult: validClaims(), roles: []vo.Role{vo.SubscriptionUserRole, vo.SystemAdministratorRole}, wantNext: true, wantVerify: true,
+		},
+		{
+			name: "cookie_session_lacks_required_role", origin: frontendOrigin, cookie: "cookie-token",
+			busResult: validClaims(), roles: []vo.Role{vo.SubscriptionUserRole}, wantVerify: true,
+		},
 		{name: "frontend_bearer_alone_is_rejected", method: http.MethodPost, origin: frontendOrigin, bearer: "bearer-token", busResult: validClaims()},
 		{name: "frontend_cookie_with_empty_header", origin: frontendOrigin, authHeader: new(string), cookie: "cookie-token", busResult: validClaims(), wantNext: true, wantVerify: true},
 		{name: "frontend_bearer_and_cookie_still_require_csrf", method: http.MethodPost, origin: frontendOrigin, bearer: "bearer-token", cookie: "cookie-token", busResult: validClaims(), wantVerify: true},
 		{name: "cookie_write_checks_csrf", method: http.MethodPost, origin: frontendOrigin, cookie: "cookie-token", csrf: "csrf-token", busResult: validClaims(), wantNext: true, wantVerify: true},
 		{name: "csrf_failure_aborts_cookie_write", method: http.MethodPost, origin: frontendOrigin, cookie: "cookie-token", busResult: validClaims(), csrf: "wrong-csrf-token", wantVerify: true},
 		{name: "cookie_origin_without_cookie_aborts", origin: frontendOrigin, wantNext: false},
-		{name: "allowed_non_cookie_origin_uses_bearer", origin: bearerOrigin, bearer: "bearer-token", busResult: validClaims(), wantNext: true, wantVerify: true},
+		{name: "allowed_non_cookie_origin_rejects_user_bearer", origin: bearerOrigin, bearer: "bearer-token", busResult: validClaims()},
 		{name: "unlisted_origin_rejected_with_bearer", origin: "https://other.example.com", bearer: "bearer-token", busResult: validClaims()},
 		{name: "bearer_origin_rejects_cookie", origin: bearerOrigin, cookie: "cookie-token", busResult: validClaims()},
 		{name: "other_origin_ignores_cookie", origin: "https://evil.example.com", cookie: "cookie-token", wantNext: false},
 		{name: "no_origin_rejected_with_bearer", bearer: "bearer-token", busResult: validClaims()},
 		{name: "no_origin_without_bearer_aborts", wantNext: false},
-		{name: "verification_error_aborts", origin: bearerOrigin, bearer: "bearer-token", busErr: errors.New("invalid token"), wantNext: false, wantVerify: true},
-		{name: "revoked_session_aborts", origin: bearerOrigin, bearer: "bearer-token", busResult: validClaims(), revoked: true, wantVerify: true},
-		{name: "unregistered_token_jti_aborts", origin: bearerOrigin, bearer: "bearer-token", busResult: map[string]any{
+		{name: "verification_error_aborts", origin: frontendOrigin, cookie: "cookie-token", busErr: errors.New("invalid token"), wantNext: false, wantVerify: true},
+		{name: "revoked_session_aborts", origin: frontendOrigin, cookie: "cookie-token", busResult: validClaims(), revoked: true, wantVerify: true},
+		{name: "unregistered_token_jti_aborts", origin: frontendOrigin, cookie: "cookie-token", busResult: map[string]any{
 			"sub": userSub, "sid": userSub, "jti": ids.NewTokenId().String(), "system_role": vo.SystemAdministratorClaim, "memberships": []any{},
 		}, wantVerify: true},
-		{name: "missing_token_jti_aborts", origin: bearerOrigin, bearer: "bearer-token", busResult: map[string]any{
+		{name: "missing_token_jti_aborts", origin: frontendOrigin, cookie: "cookie-token", busResult: map[string]any{
 			"sub": userSub, "sid": userSub, "system_role": vo.SystemAdministratorClaim,
 		}, wantVerify: true},
-		{name: "invalid_system_role_aborts", origin: bearerOrigin, bearer: "bearer-token", busResult: map[string]any{"sub": userSub, "sid": userSub, "system_role": "nope"}, wantVerify: true},
-		{name: "missing_system_role_aborts", origin: bearerOrigin, bearer: "bearer-token", busResult: map[string]any{"sub": userSub, "sid": userSub}, wantVerify: true},
+		{name: "invalid_system_role_aborts", origin: frontendOrigin, cookie: "cookie-token", busResult: map[string]any{"sub": userSub, "sid": userSub, "system_role": "nope"}, wantVerify: true},
+		{name: "missing_system_role_aborts", origin: frontendOrigin, cookie: "cookie-token", busResult: map[string]any{"sub": userSub, "sid": userSub}, wantVerify: true},
 	}
 
 	for _, tt := range tests {
@@ -185,7 +196,12 @@ func TestAuthentication(t *testing.T) {
 			nextCalled := false
 			var gotAuthor *vo.UserAuthor
 			r := gin.New()
-			r.Handle(method, "/test", middlewares.RequireAllowedOrigin([]string{frontendOrigin, bearerOrigin}), authentication.New(bus, "", []string{frontendOrigin, bearerOrigin}, []string{frontendOrigin}).Access(authentication.UsersOnly), func(c *gin.Context) {
+			access := authentication.NewUserManager(authentication.JWTAuthenticator{}, authenticators.NewUserManager(bus), []string{frontendOrigin, bearerOrigin}, []string{frontendOrigin})
+			var roleMiddleware gin.HandlerFunc
+			if len(tt.roles) > 0 {
+				roleMiddleware = middlewares.RoleMiddleware(tt.roles...)
+			}
+			r.Handle(method, "/test", access.OnlyUsers(roleMiddleware), func(c *gin.Context) {
 				nextCalled = true
 				gotAuthor, _ = vo.AuthorFromContext(c.Request.Context())
 				c.Status(http.StatusOK)
@@ -218,18 +234,19 @@ func TestAuthentication(t *testing.T) {
 	}
 }
 
-func TestSharedRouteVerifiesProtocolBearer(t *testing.T) {
+func TestOnlyClientsVerifiesProtocolBearer(t *testing.T) {
 	t.Parallel()
 	const audience = "gas"
 	const token = "protocol-token"
 	for _, tc := range []struct {
 		name, origin, cookie         string
+		omitBearer                   bool
 		wantVerification, wantClient bool
 	}{
 		{name: "machine without origin", wantVerification: true, wantClient: true},
 		{name: "machine from cookie origin without cookie", origin: frontendOrigin, wantVerification: true, wantClient: true},
-		{name: "cookie takes precedence over machine bearer", origin: frontendOrigin, cookie: "invalid"},
-		{name: "cookie from bearer origin rejected before verification", origin: bearerOrigin, cookie: "invalid"},
+		{name: "client-only route uses the bearer", origin: frontendOrigin, cookie: "irrelevant", wantVerification: true, wantClient: true},
+		{name: "client-only route rejects a cookie alone", omitBearer: true, origin: frontendOrigin, cookie: "cookie-token"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			verifier := &recordingVerifier{result: map[string]any{"client_id": userSub, "sub": userSub, "scope": "scopes:read"}}
@@ -237,8 +254,8 @@ func TestSharedRouteVerifiesProtocolBearer(t *testing.T) {
 			bus.Register(verifyJwt.QueryType, verifier)
 			router := gin.New()
 			called := false
-			access := authentication.New(bus, audience, []string{frontendOrigin, bearerOrigin}, []string{frontendOrigin})
-			router.GET("/", access.Access(authentication.UsersAndClients), func(c *gin.Context) {
+			access := authentication.NewBackoffice(authentication.JWTAuthenticator{}, authenticators.NewBackoffice(bus, audience), nil)
+			router.GET("/", access.OnlyClients(), func(c *gin.Context) {
 				called = true
 				client, ok := vo.ClientActorFromContext(c.Request.Context())
 				require.True(t, ok)
@@ -246,7 +263,9 @@ func TestSharedRouteVerifiesProtocolBearer(t *testing.T) {
 				require.True(t, vo.HasScope(c.Request.Context(), "scopes:read"))
 			})
 			req := httptest.NewRequest(http.MethodGet, "/", nil)
-			req.Header.Set("Authorization", "Bearer "+token)
+			if !tc.omitBearer {
+				req.Header.Set("Authorization", "Bearer "+token)
+			}
 			if tc.origin != "" {
 				req.Header.Set("Origin", tc.origin)
 			}
@@ -263,7 +282,7 @@ func TestSharedRouteVerifiesProtocolBearer(t *testing.T) {
 	}
 }
 
-func TestSharedRouteAcceptsSessionBearerOnlyFromAdmittedBearerOrigin(t *testing.T) {
+func TestOnlyClientsRejectsSessionBearer(t *testing.T) {
 	t.Parallel()
 	actor := ids.NewUserId()
 	user := vo.NewAuthContext(actor, actor, vo.SubscriptionUserRole, nil, ids.NewSessionId(), "", nil)
@@ -273,10 +292,10 @@ func TestSharedRouteAcceptsSessionBearerOnlyFromAdmittedBearerOrigin(t *testing.
 			bus := queryInfra.NewQueryBus()
 			bus.Register(verifyJwt.QueryType, machine)
 			bus.Register(authenticate.QueryType, &recordingVerifier{result: user})
-			access := authentication.New(bus, "gas", []string{frontendOrigin, bearerOrigin}, []string{frontendOrigin})
+			access := authentication.NewBackoffice(authentication.JWTAuthenticator{}, authenticators.NewBackoffice(bus, "gas"), nil)
 			router := gin.New()
 			called := false
-			router.GET("/", access.Access(authentication.UsersAndClients), func(c *gin.Context) {
+			router.GET("/", access.OnlyClients(), func(c *gin.Context) {
 				called = true
 				author, ok := vo.AuthorFromContext(c.Request.Context())
 				require.True(t, ok)
@@ -291,7 +310,7 @@ func TestSharedRouteAcceptsSessionBearerOnlyFromAdmittedBearerOrigin(t *testing.
 			req.Header.Set("Authorization", "Bearer user-token")
 			router.ServeHTTP(httptest.NewRecorder(), req)
 			require.True(t, machine.called)
-			require.Equal(t, origin == bearerOrigin, called)
+			require.False(t, called)
 		})
 	}
 }

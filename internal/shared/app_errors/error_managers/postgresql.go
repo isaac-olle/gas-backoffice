@@ -7,14 +7,14 @@ import (
 	"io"
 	"os"
 
-	errorLogCreate "github.com/isaac-olle/gas-backoffice/internal/bounded_contexts/backoffice/error_logs/application/create"
+	errorLogCreate "github.com/isaac-olle/gas-backoffice/internal/bounded_contexts/audit/error_logs/application/create"
 	"github.com/isaac-olle/gas-backoffice/internal/shared/app_errors"
 	"github.com/isaac-olle/gas-backoffice/internal/shared/buses/command"
 	"github.com/isaac-olle/gas-backoffice/internal/shared/domain/vo"
 )
 
 // PostgresErrorManager persists every managed AppError as a row in
-// public.errors, so failures can be inspected after the fact without
+// audit.errors, so failures can be inspected after the fact without
 // depending on log retention. It dispatches the error_logs create command
 // rather than writing to Postgres itself.
 type PostgresErrorManager struct {

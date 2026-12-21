@@ -20,3 +20,5 @@
 - [ADR-018 — Register event subscribers in the shared registry](0018-register-event-subscribers-in-the-shared-registry.md) · Proposed
 - [ADR-019 — Require a management client for every new protected resource](0019-require-a-management-client-for-new-protected-resources.md) · Proposed
 - [ADR-020 — Authorize backoffice API operations with scoped access tokens](0020-authorize-backoffice-api-operations-with-scoped-access-tokens.md) · Proposed
+- [ADR-021 — Separate user management, resource administration, and audit](0021-separate-user-management-backoffice-and-audit.md) · Proposed
+- [ADR-022 — Communicate between bounded contexts over HTTP](0022-communicate-between-bounded-contexts-over-http.md) · Proposed

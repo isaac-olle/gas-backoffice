@@ -8,7 +8,7 @@ import (
 	"github.com/gin-gonic/gin"
 	"github.com/stretchr/testify/require"
 
-	"github.com/isaac-olle/gas-backoffice/internal/bounded_contexts/backoffice/auth/application/get_csrf_token"
+	"github.com/isaac-olle/gas-backoffice/internal/bounded_contexts/user_manager/auth/application/get_csrf_token"
 	authHandlers "github.com/isaac-olle/gas-backoffice/internal/server/handlers/auth"
 	"github.com/isaac-olle/gas-backoffice/internal/server/handlers/handlerstest"
 	"github.com/isaac-olle/gas-backoffice/internal/server/middlewares"

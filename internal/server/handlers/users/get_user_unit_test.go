@@ -11,7 +11,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	userAggregate "github.com/isaac-olle/gas-backoffice/internal/bounded_contexts/backoffice/users"
+	userAggregate "github.com/isaac-olle/gas-backoffice/internal/bounded_contexts/user_manager/users"
 	"github.com/isaac-olle/gas-backoffice/internal/server/handlers/handlerstest"
 	"github.com/isaac-olle/gas-backoffice/internal/server/handlers/users"
 )

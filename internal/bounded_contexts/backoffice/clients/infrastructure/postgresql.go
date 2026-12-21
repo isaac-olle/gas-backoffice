@@ -36,7 +36,7 @@ func (r *PostgresClientRepository) Insert(ctx context.Context, client *clients.C
 		)
 		SELECT $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15 FROM active_parent
 	`
-	return r.postgres.InsertWithActiveParent(ctx, `SELECT 1 FROM backoffice.subscriptions WHERE id = $3 AND deleted_at IS NULL FOR SHARE`, query,
+	return r.postgres.InsertWithActiveParent(ctx, `SELECT 1 FROM user_manager.subscriptions WHERE id = $3 AND deleted_at IS NULL FOR SHARE`, query,
 		p.Id, p.Name, p.SubscriptionId, p.Enabled, p.Public, p.AllowedGrantTypes,
 		p.RedirectUris, p.AssertionKeyIds, p.SecretIds, p.AllowedScopes, authorId, authorRole, p.Version, p.ManagedResourceId, p.IsSystem)
 }

@@ -4,7 +4,7 @@ import (
 	"net/http"
 
 	"github.com/gin-gonic/gin"
-	logoutSession "github.com/isaac-olle/gas-backoffice/internal/bounded_contexts/backoffice/auth/application/logout"
+	logoutSession "github.com/isaac-olle/gas-backoffice/internal/bounded_contexts/user_manager/auth/application/logout"
 	"github.com/isaac-olle/gas-backoffice/internal/server/middlewares/authentication"
 	"github.com/isaac-olle/gas-backoffice/internal/shared/buses/command"
 	"github.com/isaac-olle/gas-backoffice/internal/shared/domain/vo/ids"

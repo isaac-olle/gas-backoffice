@@ -14,9 +14,10 @@ import (
 	"github.com/isaac-olle/gas-backoffice/internal/bounded_contexts/backoffice/scopes"
 	scopeAddAllowedClientCmd "github.com/isaac-olle/gas-backoffice/internal/bounded_contexts/backoffice/scopes/application/add_allowed_client"
 	scopeCreateCmd "github.com/isaac-olle/gas-backoffice/internal/bounded_contexts/backoffice/scopes/application/create"
-	subscriptionCreateCmd "github.com/isaac-olle/gas-backoffice/internal/bounded_contexts/backoffice/subscriptions/application/create"
-	createAdminCmd "github.com/isaac-olle/gas-backoffice/internal/bounded_contexts/backoffice/users/application/create_user"
+	scopeProvision "github.com/isaac-olle/gas-backoffice/internal/bounded_contexts/backoffice/scopes/application/create_scopes_for_pr_client"
 	clientSecretCreateCmd "github.com/isaac-olle/gas-backoffice/internal/bounded_contexts/security/client_secrets/application/create"
+	subscriptionCreateCmd "github.com/isaac-olle/gas-backoffice/internal/bounded_contexts/user_manager/subscriptions/application/create"
+	createAdminCmd "github.com/isaac-olle/gas-backoffice/internal/bounded_contexts/user_manager/users/application/create_user"
 	"github.com/isaac-olle/gas-backoffice/internal/shared/app_errors"
 	"github.com/isaac-olle/gas-backoffice/internal/shared/buses/command"
 	"github.com/isaac-olle/gas-backoffice/internal/shared/domain/vo"
@@ -52,7 +53,7 @@ type seedScope struct {
 	Name string `json:"name" binding:"required"`
 }
 
-// seedClient is the backoffice frontend: a confidential client that uses
+// seedClient is the User Manager OAuth client: a confidential client that uses
 // authorization_code with PKCE and authenticates with a client_secret.
 type seedClient struct {
 	Id           string   `json:"id"            binding:"required"`
@@ -208,13 +209,14 @@ func (h *Handler) buildCommands(adminId ids.UserId, subscriptionId ids.Subscript
 			true,
 		))
 
-		// The seed client needs these scopes allowed to be able to log in via
-		// the OIDC flow (it requests "openid email" from itself as a resource).
+		// Grant the identity scopes requested by User Manager during OIDC login.
 		cmds = append(cmds, scopeAddAllowedClientCmd.NewCommand(
 			scopeId.String(),
 			clientId.String(),
 		))
 	}
+
+	cmds = append(cmds, scopeProvision.NewCommand(clientId))
 
 	for _, idp := range req.IdentityProviders {
 		idpId, err := ids.NewIdentityProviderIdFromString(idp.Id)

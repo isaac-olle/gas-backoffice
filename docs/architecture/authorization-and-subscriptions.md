@@ -4,6 +4,11 @@ This document describes the authorization model used by the backoffice. It is
 the reference for the relationship between system roles, subscription roles,
 memberships, JWT claims, and subscription endpoints.
 
+The user manager owns users, subscriptions, memberships, and user sessions.
+Backoffice owns client and resource configuration. Audit owns event and error
+logs. Their route providers share the public `/v1/backoffice` base path and use
+the user manager session for human requests. [ADR-021](../adr/0021-separate-user-management-backoffice-and-audit.md)
+
 ## Two authorization scopes
 
 Authorization has two separate scopes:

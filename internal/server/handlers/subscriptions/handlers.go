@@ -5,9 +5,9 @@ import (
 	"net/http"
 
 	"github.com/gin-gonic/gin"
-	addMember "github.com/isaac-olle/gas-backoffice/internal/bounded_contexts/backoffice/subscriptions/application/add_member"
-	createSubscription "github.com/isaac-olle/gas-backoffice/internal/bounded_contexts/backoffice/subscriptions/application/create"
-	removeMember "github.com/isaac-olle/gas-backoffice/internal/bounded_contexts/backoffice/subscriptions/application/remove_member"
+	addMember "github.com/isaac-olle/gas-backoffice/internal/bounded_contexts/user_manager/subscriptions/application/add_member"
+	createSubscription "github.com/isaac-olle/gas-backoffice/internal/bounded_contexts/user_manager/subscriptions/application/create"
+	removeMember "github.com/isaac-olle/gas-backoffice/internal/bounded_contexts/user_manager/subscriptions/application/remove_member"
 	"github.com/isaac-olle/gas-backoffice/internal/shared/app_errors"
 	"github.com/isaac-olle/gas-backoffice/internal/shared/buses/command"
 	"github.com/isaac-olle/gas-backoffice/internal/shared/domain/vo"

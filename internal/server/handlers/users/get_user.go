@@ -9,8 +9,8 @@ import (
 	"net/http"
 
 	"github.com/gin-gonic/gin"
-	"github.com/isaac-olle/gas-backoffice/internal/bounded_contexts/backoffice/users"
-	userGet "github.com/isaac-olle/gas-backoffice/internal/bounded_contexts/backoffice/users/application/get"
+	"github.com/isaac-olle/gas-backoffice/internal/bounded_contexts/user_manager/users"
+	userGet "github.com/isaac-olle/gas-backoffice/internal/bounded_contexts/user_manager/users/application/get"
 )
 
 type GetUserHandler struct {

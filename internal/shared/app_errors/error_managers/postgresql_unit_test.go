@@ -4,8 +4,8 @@ import (
 	"context"
 	"testing"
 
-	"github.com/isaac-olle/gas-backoffice/internal/bounded_contexts/backoffice/error_logs"
-	"github.com/isaac-olle/gas-backoffice/internal/bounded_contexts/backoffice/error_logs/application/create"
+	"github.com/isaac-olle/gas-backoffice/internal/bounded_contexts/audit/error_logs"
+	"github.com/isaac-olle/gas-backoffice/internal/bounded_contexts/audit/error_logs/application/create"
 	"github.com/isaac-olle/gas-backoffice/internal/shared/app_errors"
 	"github.com/isaac-olle/gas-backoffice/internal/shared/app_errors/error_managers"
 	"github.com/isaac-olle/gas-backoffice/internal/shared/buses/command"

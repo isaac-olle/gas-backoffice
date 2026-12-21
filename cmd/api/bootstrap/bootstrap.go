@@ -12,9 +12,10 @@ import (
 
 	"github.com/isaac-olle/gas-backoffice/cmd/api/bootstrap/modules"
 	"github.com/isaac-olle/gas-backoffice/config"
-	authInfra "github.com/isaac-olle/gas-backoffice/internal/bounded_contexts/backoffice/auth/infrastructure"
 	"github.com/isaac-olle/gas-backoffice/internal/server"
 	"github.com/isaac-olle/gas-backoffice/internal/server/middlewares"
+	"github.com/isaac-olle/gas-backoffice/internal/server/middlewares/authentication"
+	"github.com/isaac-olle/gas-backoffice/internal/server/middlewares/authentication/authenticators"
 	"github.com/isaac-olle/gas-backoffice/internal/server/route_providers"
 	"github.com/isaac-olle/gas-backoffice/internal/shared/app_errors"
 	"github.com/isaac-olle/gas-backoffice/internal/shared/app_errors/error_managers"
@@ -114,14 +115,12 @@ func registerModules(cfg *config.Config, postgresPool *pgxpool.Pool, log logger.
 	qryBus := queryInfra.NewQueryBus()
 
 	totalsRepository := persistanceInfra.NewTotalsRepository(postgresPool)
-	modules.RegisterBackofficeLogs(postgresPool, totalsRepository, commands, qryBus, subscribers, uow, log)
+	modules.RegisterAudit(postgresPool, totalsRepository, commands, qryBus, subscribers, uow, log)
 
 	encrypter, err := persistanceInfra.NewAESEncrypter(cfg.Security.EncryptionKey)
 	if err != nil {
 		return registeredModules{}, fmt.Errorf("failed to create encrypter: %w", err)
 	}
-
-	sessionRepository := authInfra.NewPostgresSessionRepository(postgresPool, encrypter)
 
 	authorizeService, tokenService, authClientService, createSessionService, jwksService, _ := modules.RegisterProtocol(
 		postgresPool,
@@ -131,10 +130,10 @@ func registerModules(cfg *config.Config, postgresPool *pgxpool.Pool, log logger.
 		encrypter,
 		uow,
 	)
-	tokenEndpoint := cfg.Application.ProtocolUrl + "/oidc/token"
-	authorizeEndpoint := cfg.Application.ProtocolUrl + "/oidc/authorize"
-	jwksEndpoint := cfg.Application.ProtocolUrl + "/oidc/jwks"
-	sessionResolver := modules.RegisterBackoffice(
+	tokenEndpoint := cfg.Protocol.URL + "/oidc/token"
+	authorizeEndpoint := cfg.Protocol.URL + "/oidc/authorize"
+	jwksEndpoint := cfg.Protocol.URL + "/oidc/jwks"
+	sessionResolver := modules.RegisterUserManager(
 		postgresPool,
 		totalsRepository,
 		cmdBus,
@@ -142,16 +141,17 @@ func registerModules(cfg *config.Config, postgresPool *pgxpool.Pool, log logger.
 		outboxBus,
 		subscribers,
 		encrypter,
-		sessionRepository,
 		uow,
-		cfg.Application.BackofficeClientId,
-		cfg.Application.BackofficeProtectedResourceId,
-		cfg.Application.BackofficeClientRedirectUri,
-		cfg.Application.BackofficeClientSecret,
+		cfg.UserManager.BackofficeClientId,
+		cfg.Backoffice.ProtectedResourceId,
+		cfg.UserManager.BackofficeClientRedirectUri,
+		cfg.UserManager.BackofficeClientSecret,
 		tokenEndpoint,
 		authorizeEndpoint,
 		jwksEndpoint,
 	)
+	modules.RegisterBackoffice(postgresPool, totalsRepository, cmdBus, qryBus, outboxBus, subscribers, encrypter, uow,
+		cfg.Backoffice.ProtectedResourceId)
 	modules.RegisterSecurity(
 		postgresPool,
 		cmdBus,
@@ -167,6 +167,11 @@ func registerModules(cfg *config.Config, postgresPool *pgxpool.Pool, log logger.
 		error_managers.NewPostgresErrorManager(commands),
 	}
 	hm := middlewares.NewHandlerMiddleware()
+	jwtAuthenticator := authentication.JWTAuthenticator{}
+	userVerifier := authenticators.NewUserManager(qryBus)
+	backofficeVerifier := authenticators.NewBackoffice(qryBus, cfg.Backoffice.ProtectedResourceId)
+	userAccess := authentication.NewUserManager(jwtAuthenticator, userVerifier, cfg.Server.AllowedOrigins, cfg.Server.CookieOrigins)
+	backofficeAccess := authentication.NewBackoffice(jwtAuthenticator, backofficeVerifier, userAccess)
 
 	return registeredModules{
 		outbox:        outboxRepo,
@@ -176,11 +181,11 @@ func registerModules(cfg *config.Config, postgresPool *pgxpool.Pool, log logger.
 		queries:       qryBus,
 		errorManagers: managers,
 		routes: []server.RouteProvider{
-			route_providers.NewBackoffice(
-				hm, qryBus, commandExecutor, sessionResolver, cfg.Server.AllowedOrigins, cfg.Server.CookieOrigins, cfg.Application.BackofficeProtectedResourceId,
-			),
+			route_providers.NewUserManager(hm, qryBus, commandExecutor, userAccess, sessionResolver, cfg.Server.AllowedOrigins, cfg.Server.CookieOrigins),
+			route_providers.NewBackoffice(hm, qryBus, commandExecutor, backofficeAccess),
+			route_providers.NewAudit(hm, qryBus, userAccess),
 			route_providers.NewProtocol(hm, authorizeService, tokenService, authClientService, jwksService, createSessionService, managers...),
-			route_providers.NewSeed(postgresPool, commandExecutor, cfg.Application.SeedToken),
+			route_providers.NewSeed(postgresPool, commandExecutor, cfg.UserManager.SeedToken),
 		},
 	}, nil
 }

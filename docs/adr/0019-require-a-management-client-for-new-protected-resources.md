@@ -9,7 +9,7 @@ A protected resource can be a service that needs to create a scope or register a
 ## Decision
 
 1. The creation endpoint requires the caller to supply the client ID. The HTTP 201 response omits that ID. The handler executes CreatePR, CreateClientForPR and CreateScopesForPRClient in that order through MultipleExecution. On failure, the transaction rolls back the rows and their outbox messages.
-2. Store the association as backoffice.clients.managed_resource_id. The client owns the reference to the resource it manages. The resource uses the subscription from the path. The manager is created in the GAS resource's subscription with exactly client_credentials. Bootstrap injects a subscription resolver based on the configured GAS protected resource. Fresh seeds bind the frontend using its authorization-code client.
+2. Store the association as backoffice.clients.managed_resource_id. The client owns the reference to the resource it manages. The resource uses the subscription from the path. The manager is created in the GAS resource's subscription with exactly client_credentials. Bootstrap injects a subscription resolver based on the configured GAS protected resource. Fresh seeds bind Gas User Manager using its authorization-code client.
 3. The scope service receives the eight names from bootstrap. It locks the GAS protected resource, reuses active system definitions by resource and name, and inserts missing definitions. It grants the entire predefined set to the new machine manager. The request contract has no scope selection field.
 4. The first bearer operation reads a scope of the bound resource. It checks the signed permission, the live client, the managed resource and the current GAS grant. Soft deletion or disabling makes the actor ineligible. A hard-deleted resource releases the foreign key association.
 
@@ -17,7 +17,7 @@ A protected resource can be a service that needs to create a scope or register a
 
 Machine access depends on the token issuance, actor resolution and API enforcement policy in [ADR-020](0020-authorize-backoffice-api-operations-with-scoped-access-tokens.md).
 
-The repository defines the following names in resource:action order. The checked-in seed for the Gas Backoffice protected resource provisions only `openid`, `email` and `profile`. Provision the management scopes on that same GAS resource and assign them to each machine manager created by the protected resource endpoint. A similarly named scope created on a tenant resource must never satisfy this check. [Scope constants](../../internal/shared/domain/vo/scope_names.go) and [seed definition](../../scripts/seed.json).
+The repository defines the following names in resource:action order. The seed provisions the management scopes on the Gas Backoffice protected resource and grants them to Gas User Manager alongside `openid`, `email` and `profile`. Each machine manager created by the protected resource endpoint receives the same management scope definitions. A similarly named scope created on a tenant resource must never satisfy this check. [Scope constants](../../internal/shared/domain/vo/scope_names.go) and [seed definition](../../scripts/seed.json).
 
 | GAS Backoffice scope | Authority within the bound protected resource |
 | --- | --- |
@@ -36,7 +36,7 @@ A workflow that creates a consumer and grants it a scope needs both permissions.
 
 The proposed source for the eight permission names is the existing [Go scope vocabulary](../../internal/shared/domain/vo/scope_names.go). Each name identifies an operation whose authorization check ships with GAS. The backoffice bootstrap selects those eight constants and passes them to the provisioning service constructor. Keeping that selection in the release means a new management operation can ship its permission and enforcement together. A YAML list would let installations select entries independently, but would introduce a second contract to validate against the implemented operations. Revisit deployment configuration if operators need different catalogs. Individual client grants already vary independently as persisted domain data.
 
-The seed provisions the frontend and its existing OIDC scopes. Once the binding is implemented, create the frontend before the Gas Backoffice resource within the same seed transaction and pass its configured client ID as manager. On existing installations, bind the configured resource and frontend IDs after checking their GAS ownership. A conflicting binding requires operator review.
+The seed creates the Gas Backoffice resource, registers and binds the configured Gas User Manager client, grants the OIDC scopes, and executes the management scope provisioning command in the same transaction. An installation that already completed the seed requires a separate backfill for the new grants.
 
 For the creation PUT, the handler dispatches CreatePR, CreateClientForPR and CreateScopesForPRClient in one unit of work. The last use case receives the eight GAS scope definitions through constructor injection, creates missing entries and grants them to the new manager within that transaction. Later registrations reuse the GAS definitions. The machine deletion route remains unavailable until consumer ownership is defined. See the [implementation plan](../plans/scoped-backoffice-management.md).
 
@@ -71,7 +71,8 @@ The create request requires a `client` object with a `client_id` UUID. The `clie
 | internal/bounded_contexts/backoffice/clients/infrastructure/postgresql.go | PostgresClientRepository stores and restores the association and persists the system flag on insert. |
 | internal/bounded_contexts/backoffice/scopes/application/create_scopes_for_pr_client/{command,service}.go | New Command, CommandHandler and Service provision the catalog and grant the predefined set. |
 | internal/bounded_contexts/backoffice/scopes/infrastructure/postgresql.go | PostgresScopeRepository locks and resolves the GAS catalog. It also checks live machine access for ADR-020. |
-| internal/server/handlers/seed/handler.go | The seed Handler binds its existing frontend client to the seeded resource. |
+| internal/server/handlers/seed/handler.go | The seed Handler binds Gas User Manager to the seeded resource and delegates the management scope grants to the provisioning use case. |
+| scripts/seed.json | Registers the Gas Backoffice resource and Gas User Manager client with its three OIDC scopes. |
 | cmd/api/bootstrap/modules/backoffice.go | RegisterBackoffice wires the catalog, GAS subscription resolver, commands and scope reader. |
 | deploy/golang-migrate/20261220000001_managed_resources.{up,down}.sql | Adds the nullable client reference, foreign key, active uniqueness and grant invariant. |
 

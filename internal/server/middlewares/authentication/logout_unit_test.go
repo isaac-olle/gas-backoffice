@@ -9,7 +9,7 @@ import (
 	"time"
 
 	"github.com/gin-gonic/gin"
-	"github.com/isaac-olle/gas-backoffice/internal/bounded_contexts/backoffice/auth"
+	"github.com/isaac-olle/gas-backoffice/internal/bounded_contexts/user_manager/auth"
 	"github.com/isaac-olle/gas-backoffice/internal/server/middlewares/authentication"
 	"github.com/isaac-olle/gas-backoffice/internal/shared/app_errors"
 	"github.com/isaac-olle/gas-backoffice/internal/shared/domain/vo"

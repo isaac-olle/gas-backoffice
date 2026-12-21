@@ -8,7 +8,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/isaac-olle/gas-backoffice/internal/bounded_contexts/backoffice/auth/application/initiate_login"
+	"github.com/isaac-olle/gas-backoffice/internal/bounded_contexts/user_manager/auth/application/initiate_login"
 	"github.com/isaac-olle/gas-backoffice/internal/server/handlers/auth"
 	"github.com/isaac-olle/gas-backoffice/internal/server/handlers/handlerstest"
 )

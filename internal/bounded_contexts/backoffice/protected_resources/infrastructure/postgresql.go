@@ -32,7 +32,7 @@ func (r *PostgresProtectedResourceRepository) Insert(ctx context.Context, pr *pr
 		INSERT INTO backoffice.protected_resources (id, name, subscription_id, is_system, enabled, scope_ids, author_id, author_role, version, url)
 		SELECT $1, $2, $3, $4, $5, $6, $7, $8, $9, $10 FROM active_parent
 	`
-	return r.postgres.InsertWithActiveParent(ctx, `SELECT 1 FROM backoffice.subscriptions WHERE id = $3 AND deleted_at IS NULL FOR SHARE`, query,
+	return r.postgres.InsertWithActiveParent(ctx, `SELECT 1 FROM user_manager.subscriptions WHERE id = $3 AND deleted_at IS NULL FOR SHARE`, query,
 		p.Id, p.Name, p.SubscriptionId, p.IsSystem, p.Enabled, p.ScopeIds, authorId, authorRole, p.Version, p.URL)
 }
 

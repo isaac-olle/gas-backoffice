@@ -32,9 +32,9 @@ func TestIntegrationClientTotalsAndPagination(t *testing.T) {
 	if first > second {
 		first, second = second, first
 	}
-	_, err = tx.Exec(ctx, "INSERT INTO backoffice.users (id, name) VALUES ($1, 'Owner')", owner)
+	_, err = tx.Exec(ctx, "INSERT INTO user_manager.users (id, name) VALUES ($1, 'Owner')", owner)
 	require.NoError(t, err)
-	_, err = tx.Exec(ctx, "INSERT INTO backoffice.subscriptions (id, name, owner_id) VALUES ($1, 'First', $3), ($2, 'Second', $3)",
+	_, err = tx.Exec(ctx, "INSERT INTO user_manager.subscriptions (id, name, owner_id) VALUES ($1, 'First', $3), ($2, 'Second', $3)",
 		firstSubscription, secondSubscription, owner)
 	require.NoError(t, err)
 	_, err = tx.Exec(ctx, "INSERT INTO backoffice.clients (id, name, subscription_id) VALUES ($1, 'Same', $3), ($2, 'Same', $4)",

@@ -15,7 +15,7 @@ an expiration and an identifier that prevents reuse.
    The client assertion and key pair verifiers use the shared JWT claim verifier for issuer,
    audience and time checks.
 2. Use the URL of the public token endpoint as the audience. Set
-   `GAS_CLIENT_ASSERTION_AUDIENCE` when that URL differs from `GAS_PROTOCOL_URL` plus
+   `GAS_CLIENT_ASSERTION_AUDIENCE` when that URL differs from `PROTOCOL_URL` plus
    `/oidc/token`. The client must use the exact configured value.
 3. Keep cryptographic verification and claim extraction in Security. The protocol assertion
    adapter requires an expiration within the next five minutes and remembers the client ID and

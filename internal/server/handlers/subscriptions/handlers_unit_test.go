@@ -11,7 +11,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	backofficeSubscriptions "github.com/isaac-olle/gas-backoffice/internal/bounded_contexts/backoffice/subscriptions"
+	backofficeSubscriptions "github.com/isaac-olle/gas-backoffice/internal/bounded_contexts/user_manager/subscriptions"
 	"github.com/isaac-olle/gas-backoffice/internal/server/handlers/handlerstest"
 	"github.com/isaac-olle/gas-backoffice/internal/server/handlers/helpers"
 	subscriptionHandlers "github.com/isaac-olle/gas-backoffice/internal/server/handlers/subscriptions"

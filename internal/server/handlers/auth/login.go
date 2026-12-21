@@ -5,8 +5,8 @@ import (
 	"time"
 
 	"github.com/gin-gonic/gin"
-	backofficeAuth "github.com/isaac-olle/gas-backoffice/internal/bounded_contexts/backoffice/auth"
-	"github.com/isaac-olle/gas-backoffice/internal/bounded_contexts/backoffice/auth/application/initiate_login"
+	backofficeAuth "github.com/isaac-olle/gas-backoffice/internal/bounded_contexts/user_manager/auth"
+	"github.com/isaac-olle/gas-backoffice/internal/bounded_contexts/user_manager/auth/application/initiate_login"
 	"github.com/isaac-olle/gas-backoffice/internal/shared/buses/query"
 )
 

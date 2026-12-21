@@ -13,14 +13,22 @@ import (
 type Config struct {
 	Environment string            `yaml:"environment"`
 	Server      ServerConfig      `yaml:"server"`
-	Application ApplicationConfig `yaml:"application"`
-	Databases   DatabasesConfig   `yaml:"databases"`
+	UserManager UserManagerConfig `yaml:"user_manager"`
+	Backoffice  BackofficeConfig  `yaml:"backoffice"`
+	Protocol    URLConfig         `yaml:"protocol"`
 	Security    SecurityConfig    `yaml:"security"`
+	Audit       URLConfig         `yaml:"audit"`
+	Databases   DatabasesConfig   `yaml:"databases"`
+}
+
+type URLConfig struct {
+	URL string `yaml:"url"`
 }
 
 type SecurityConfig struct {
 	// EncryptionKey is a base64-encoded 32-byte key (AES-256) used to encrypt
 	// secrets at rest (e.g. identity provider client secrets).
+	URL                     string `yaml:"url"`
 	EncryptionKey           string `yaml:"encryption_key"`
 	ClientAssertionAudience string `yaml:"client_assertion_audience"`
 }
@@ -65,14 +73,18 @@ func splitOrigins(raw string) []string {
 	return origins
 }
 
-type ApplicationConfig struct {
-	Name                          string `yaml:"name"`
-	SeedToken                     string `yaml:"seed_token"`
-	BackofficeClientId            string `yaml:"backoffice_client_id"`
-	BackofficeProtectedResourceId string `yaml:"backoffice_protected_resource_id"`
-	BackofficeClientRedirectUri   string `yaml:"backoffice_client_redirect_uri"`
-	BackofficeClientSecret        string `yaml:"backoffice_client_secret"`
-	ProtocolUrl                   string `yaml:"protocol_url"`
+type UserManagerConfig struct {
+	URL                         string `yaml:"url"`
+	Name                        string `yaml:"name"`
+	SeedToken                   string `yaml:"seed_token"`
+	BackofficeClientId          string `yaml:"backoffice_client_id"`
+	BackofficeClientRedirectUri string `yaml:"backoffice_client_redirect_uri"`
+	BackofficeClientSecret      string `yaml:"backoffice_client_secret"`
+}
+
+type BackofficeConfig struct {
+	URL                 string `yaml:"url"`
+	ProtectedResourceId string `yaml:"protected_resource_id"`
 }
 
 type DatabasesConfig struct {
@@ -101,8 +113,8 @@ func Load() (*Config, error) {
 	}
 
 	cfg.Security.ClientAssertionAudience = strings.TrimSpace(cfg.Security.ClientAssertionAudience)
-	if cfg.Security.ClientAssertionAudience == "" && cfg.Application.ProtocolUrl != "" {
-		cfg.Security.ClientAssertionAudience = strings.TrimRight(cfg.Application.ProtocolUrl, "/") + "/oidc/token"
+	if cfg.Security.ClientAssertionAudience == "" && cfg.Protocol.URL != "" {
+		cfg.Security.ClientAssertionAudience = strings.TrimRight(cfg.Protocol.URL, "/") + "/oidc/token"
 	}
 
 	return cfg, nil

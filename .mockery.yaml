@@ -46,11 +46,11 @@ packages:
           pkgname: adminmocks
           structname: MockRepository
 
-  github.com/isaac-olle/gas/internal/bounded_contexts/backoffice/auth:
+  github.com/isaac-olle/gas/internal/bounded_contexts/user_manager/auth:
     interfaces:
       Repository:
         config:
-          dir: internal/bounded_contexts/backoffice/auth/mocks
+          dir: internal/bounded_contexts/user_manager/auth/mocks
           filename: repository.go
           pkgname: authmocks
           structname: MockRepository
@@ -91,11 +91,11 @@ packages:
           pkgname: scopemocks
           structname: MockRepository
 
-  github.com/isaac-olle/gas/internal/bounded_contexts/backoffice/users:
+  github.com/isaac-olle/gas/internal/bounded_contexts/user_manager/users:
     interfaces:
       Repository:
         config:
-          dir: internal/bounded_contexts/backoffice/users/mocks
+          dir: internal/bounded_contexts/user_manager/users/mocks
           filename: repository.go
           pkgname: usermocks
           structname: MockRepository

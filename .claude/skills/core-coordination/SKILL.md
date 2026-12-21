@@ -17,7 +17,7 @@ Apply especially careful engineering to this code. The user explicitly wants str
 - `cmd/api/bootstrap/modules/*.go`: bounded-context composition and registration. In particular:
   - `subscriber_registration.go`: registers subscribers with the shared registry. Bootstrap constructs the failover chain.
   - `event_builders.go`: event type to event builder registration for persisted outbox payloads.
-  - `backoffice.go`, `protocol.go`, `security.go`, `backoffice_logs.go`: module dependencies, handlers, subscribers, and bus registrations.
+  - `user_manager.go`, `backoffice.go`, `audit.go`, `protocol.go`, and `security.go`: module dependencies, handlers, subscribers, and bus registrations.
 - `cmd/api/main.go`, `internal/server/server.go`, `internal/server/route_registrar.go`: process entry, HTTP server lifecycle, and route-provider registration.
 
 ### Command/query execution and transactions

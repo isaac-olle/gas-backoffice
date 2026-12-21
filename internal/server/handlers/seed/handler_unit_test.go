@@ -11,6 +11,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	scopeProvision "github.com/isaac-olle/gas-backoffice/internal/bounded_contexts/backoffice/scopes/application/create_scopes_for_pr_client"
 	"github.com/isaac-olle/gas-backoffice/internal/server/handlers/handlerstest"
 	"github.com/isaac-olle/gas-backoffice/internal/shared/app_errors"
 	"github.com/isaac-olle/gas-backoffice/internal/shared/buses/command"
@@ -70,10 +71,10 @@ func TestHandler_Execute(t *testing.T) {
 		{name: "invalid client id", body: strings.Replace(validSeedBody, "c1b2c3d4-e5f6-7890-abcd-ef1234567890", "invalid", 1), wantStatus: http.StatusBadRequest, wantCheck: 1},
 		{name: "invalid scope id", body: strings.Replace(validSeedBody, "e1b2c3d4-e5f6-7890-abcd-ef1234567890", "invalid", 1), wantStatus: http.StatusBadRequest, wantCheck: 1},
 		{name: "invalid identity provider id", body: strings.Replace(validSeedBody, "a1b2c3d4-e5f6-7890-abcd-ef1234567890", "invalid", 1), wantStatus: http.StatusBadRequest, wantCheck: 1},
-		{name: "application command failed", body: validSeedBody, executorErr: app_errors.BadRequestError("SEED_REJECTED"), wantStatus: http.StatusUnprocessableEntity, wantCheck: 1, wantCommands: 8},
-		{name: "unexpected command failure", body: validSeedBody, executorErr: errors.New("command failed"), wantStatus: http.StatusInternalServerError, wantCheck: 1, wantCommands: 8},
-		{name: "marking seed failed", body: validSeedBody, markErr: errors.New("write failed"), wantStatus: http.StatusInternalServerError, wantCheck: 1, wantCommands: 8},
-		{name: "success", body: validSeedBody, wantStatus: http.StatusCreated, wantCheck: 1, wantCommands: 8},
+		{name: "application command failed", body: validSeedBody, executorErr: app_errors.BadRequestError("SEED_REJECTED"), wantStatus: http.StatusUnprocessableEntity, wantCheck: 1, wantCommands: 9},
+		{name: "unexpected command failure", body: validSeedBody, executorErr: errors.New("command failed"), wantStatus: http.StatusInternalServerError, wantCheck: 1, wantCommands: 9},
+		{name: "marking seed failed", body: validSeedBody, markErr: errors.New("write failed"), wantStatus: http.StatusInternalServerError, wantCheck: 1, wantCommands: 9},
+		{name: "success", body: validSeedBody, wantStatus: http.StatusCreated, wantCheck: 1, wantCommands: 9},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -97,6 +98,7 @@ func TestHandler_Execute(t *testing.T) {
 			}
 			assert.Equal(t, 1, repo.markCalls)
 			if tt.wantStatus == http.StatusCreated {
+				assert.Equal(t, scopeProvision.CommandType, executor.commands[7].Type())
 				var response struct {
 					AdminId string `json:"admin_id"`
 				}

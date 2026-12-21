@@ -5,8 +5,8 @@ import (
 	"time"
 
 	"github.com/gin-gonic/gin"
-	"github.com/isaac-olle/gas-backoffice/internal/bounded_contexts/backoffice/error_logs"
-	errorLogList "github.com/isaac-olle/gas-backoffice/internal/bounded_contexts/backoffice/error_logs/application/list"
+	"github.com/isaac-olle/gas-backoffice/internal/bounded_contexts/audit/error_logs"
+	errorLogList "github.com/isaac-olle/gas-backoffice/internal/bounded_contexts/audit/error_logs/application/list"
 	"github.com/isaac-olle/gas-backoffice/internal/server/handlers/helpers"
 	"github.com/isaac-olle/gas-backoffice/internal/shared/buses/query"
 	"github.com/isaac-olle/gas-backoffice/internal/shared/domain/criteria"

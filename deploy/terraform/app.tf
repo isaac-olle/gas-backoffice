@@ -87,7 +87,7 @@ resource "digitalocean_app" "backoffice" {
       }
 
       env {
-        key   = "GAS_PROTOCOL_URL"
+        key   = "PROTOCOL_URL"
         value = var.gas_protocol_url
       }
 

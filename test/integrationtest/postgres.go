@@ -38,16 +38,16 @@ func BackofficeSubscription(t *testing.T, pool *pgxpool.Pool) (ownerID, subscrip
 	ownerID = uuid.NewString()
 	subscriptionID = uuid.NewString()
 	ctx := context.Background()
-	if _, err := pool.Exec(ctx, `INSERT INTO backoffice.users (id,name,email) VALUES ($1,$2,$3)`, ownerID, "Integration Owner", "owner-"+ownerID+"@example.test"); err != nil {
+	if _, err := pool.Exec(ctx, `INSERT INTO user_manager.users (id,name,email) VALUES ($1,$2,$3)`, ownerID, "Integration Owner", "owner-"+ownerID+"@example.test"); err != nil {
 		t.Fatalf("insert integration owner: %v", err)
 	}
-	if _, err := pool.Exec(ctx, `INSERT INTO backoffice.subscriptions (id,name,owner_id) VALUES ($1,$2,$3)`, subscriptionID, "Integration Subscription", ownerID); err != nil {
-		_, _ = pool.Exec(ctx, `DELETE FROM backoffice.users WHERE id=$1`, ownerID)
+	if _, err := pool.Exec(ctx, `INSERT INTO user_manager.subscriptions (id,name,owner_id) VALUES ($1,$2,$3)`, subscriptionID, "Integration Subscription", ownerID); err != nil {
+		_, _ = pool.Exec(ctx, `DELETE FROM user_manager.users WHERE id=$1`, ownerID)
 		t.Fatalf("insert integration subscription: %v", err)
 	}
 	t.Cleanup(func() {
-		_, _ = pool.Exec(ctx, `DELETE FROM backoffice.subscriptions WHERE id=$1`, subscriptionID)
-		_, _ = pool.Exec(ctx, `DELETE FROM backoffice.users WHERE id=$1`, ownerID)
+		_, _ = pool.Exec(ctx, `DELETE FROM user_manager.subscriptions WHERE id=$1`, subscriptionID)
+		_, _ = pool.Exec(ctx, `DELETE FROM user_manager.users WHERE id=$1`, ownerID)
 	})
 	return ownerID, subscriptionID
 }

@@ -31,7 +31,7 @@ For example, if the audit subscriber succeeded and a totals subscriber is waitin
 
 ## 4. Persist the subscribers that need recovery
 
-Add a stable subscriber ID to registration through `event/base_subscriber.go` and `cmd/api/bootstrap/modules/subscription_manager.go`. Use explicit IDs in the registration sites in `backoffice.go`, `backoffice_logs.go` and `security.go`. IDs identify the handler across deployments and are unique within the event types it handles. Treat renames as persisted-data changes.
+Add a stable subscriber ID to registration through `event/base_subscriber.go` and the bootstrap module registration. Use explicit IDs in the registration sites in `backoffice.go`, `user_manager.go`, `audit.go` and `security.go`. IDs identify the handler across deployments and are unique within the event types it handles. Treat renames as persisted-data changes.
 
 Extend `internal/shared/buses/event/contracts.go` and `infrastructure/persistance/failed_events_repository.go`. Add a nullable `pending_subscriber_ids TEXT[]` column to `events.failed_events` and keep `event_id` as the primary key. Store the complete event primitives, author metadata, cause and pending IDs. Use the existing builder registry to restore the event with its original ID and author. Treat unknown subscriber IDs or unreadable payloads as recoverable operational failures and keep the affected records visible.
 

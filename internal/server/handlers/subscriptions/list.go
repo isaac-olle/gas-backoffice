@@ -5,8 +5,8 @@ import (
 	"net/http"
 
 	"github.com/gin-gonic/gin"
-	backofficeSubscriptions "github.com/isaac-olle/gas-backoffice/internal/bounded_contexts/backoffice/subscriptions"
-	listSubscriptions "github.com/isaac-olle/gas-backoffice/internal/bounded_contexts/backoffice/subscriptions/application/list"
+	backofficeSubscriptions "github.com/isaac-olle/gas-backoffice/internal/bounded_contexts/user_manager/subscriptions"
+	listSubscriptions "github.com/isaac-olle/gas-backoffice/internal/bounded_contexts/user_manager/subscriptions/application/list"
 	"github.com/isaac-olle/gas-backoffice/internal/server/handlers/helpers"
 	"github.com/isaac-olle/gas-backoffice/internal/shared/app_errors"
 	"github.com/isaac-olle/gas-backoffice/internal/shared/buses/query"
