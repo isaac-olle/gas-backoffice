@@ -36,13 +36,13 @@ func NewCreateProtectedResourceHandler(
 }
 
 type createProtectedResourceRequest struct {
-	Client *createManagementClientRequest `json:"client"`
+	Client *createManagementClientRequest `json:"client" binding:"required"`
 	URL    string                         `json:"url"`
 	Name   string                         `json:"name" binding:"required"`
 }
 
 type createManagementClientRequest struct {
-	ID           string                         `json:"client_id"`
+	ID           string                         `json:"client_id" binding:"required"`
 	AssertionKey *managementAssertionKeyRequest `json:"client_assertion_key"`
 	Secret       *string                        `json:"client_secret" binding:"required_with=SecretID"`
 	SecretID     string                         `json:"client_secret_id" binding:"required_with=Secret"`
@@ -54,7 +54,6 @@ type managementAssertionKeyRequest struct {
 }
 
 type createProtectedResourceResponse struct {
-	ClientID             string `json:"client_id"`
 	ClientAssertionKeyID string `json:"client_assertion_key_id,omitempty"`
 	ClientSecretID       string `json:"client_secret_id,omitempty"`
 }
@@ -76,23 +75,17 @@ func (h *CreateProtectedResourceHandler) Execute(c *gin.Context) (any, error) {
 	}
 
 	prOwnership := protected_resources.NewOwnership(subscriptionId)
-	var clientId ids2.ClientId
-	if req.Client == nil || req.Client.ID == "" {
-		clientId = ids2.NewClientId()
-	} else {
-		var err error
-		clientId, err = ids2.NewClientIdFromString(req.Client.ID)
-		if err != nil {
-			return nil, app_errors.BadRequestError("INVALID_CLIENT_ID")
-		}
+	var response createProtectedResourceResponse
+	clientId, err := ids2.NewClientIdFromString(req.Client.ID)
+	if err != nil {
+		return nil, app_errors.BadRequestError("INVALID_CLIENT_ID")
 	}
-	response := createProtectedResourceResponse{ClientID: clientId.String()}
 	commands := []command.Command{
 		prCreate.NewCommand(prId, req.Name, prOwnership, false).WithURL(req.URL),
 		clientCreateForPR.NewCommand(clientId, prId, "manager-"+prId.String()),
 		scopeProvision.NewCommand(clientId),
 	}
-	if req.Client != nil && req.Client.AssertionKey != nil {
+	if req.Client.AssertionKey != nil {
 		keyId, err := ids2.NewClientAssertionKeyIdFromString(req.Client.AssertionKey.ID)
 		if err != nil {
 			return nil, app_errors.BadRequestError("INVALID_CLIENT_ASSERTION_KEY_ID")
@@ -100,7 +93,7 @@ func (h *CreateProtectedResourceHandler) Execute(c *gin.Context) (any, error) {
 		commands = append(commands, assertionKeyCreate.NewDefaultCommand(keyId, clientId, req.Client.AssertionKey.PublicKey))
 		response.ClientAssertionKeyID = keyId.String()
 	}
-	if req.Client != nil && req.Client.Secret != nil {
+	if req.Client.Secret != nil {
 		secretId, err := ids2.NewClientSecretIdFromString(req.Client.SecretID)
 		if err != nil {
 			return nil, app_errors.BadRequestError("INVALID_CLIENT_SECRET_ID")

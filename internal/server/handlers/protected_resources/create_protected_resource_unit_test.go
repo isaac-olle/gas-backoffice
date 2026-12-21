@@ -63,7 +63,7 @@ func TestCreateProtectedResourceWithCredentials(t *testing.T) {
 
 	var response map[string]string
 	require.NoError(t, json.Unmarshal(w.Body.Bytes(), &response))
-	assert.Equal(t, clientID.String(), response["client_id"])
+	assert.NotContains(t, response, "client_id")
 	assert.Equal(t, keyID.String(), response["client_assertion_key_id"])
 	assert.Equal(t, secretID.String(), response["client_secret_id"])
 	assert.NotContains(t, w.Body.String(), "test-client-secret")
@@ -71,6 +71,8 @@ func TestCreateProtectedResourceWithCredentials(t *testing.T) {
 
 func TestCreateProtectedResourceHandler(t *testing.T) {
 	t.Parallel()
+	const clientID = "c1b2c3d4-e5f6-4789-abcd-ef1234567890"
+	const validBody = `{"name":"My PR","client":{"client_id":"` + clientID + `"}}`
 	tests := []struct {
 		name             string
 		body             io.Reader
@@ -102,22 +104,29 @@ func TestCreateProtectedResourceHandler(t *testing.T) {
 			wantErr:          true,
 		},
 		{
+			name:             "client_id_is_required",
+			body:             bytes.NewBufferString(`{"name":"My PR","client":{}}`),
+			prIdFn:           handlerstest.ValidPrIdExtractor(),
+			subscriptionIdFn: handlerstest.ValidSubscriptionIdExtractor(),
+			wantErr:          true,
+		},
+		{
 			name:             "assertion_key_requires_id",
-			body:             bytes.NewBufferString(`{"name":"My PR","client":{"client_assertion_key":{"public_key":"example"}}}`),
+			body:             bytes.NewBufferString(`{"name":"My PR","client":{"client_id":"` + clientID + `","client_assertion_key":{"public_key":"example"}}}`),
 			prIdFn:           handlerstest.ValidPrIdExtractor(),
 			subscriptionIdFn: handlerstest.ValidSubscriptionIdExtractor(),
 			wantErr:          true,
 		},
 		{
 			name:             "client_secret_requires_id",
-			body:             bytes.NewBufferString(`{"name":"My PR","client":{"client_secret":"example"}}`),
+			body:             bytes.NewBufferString(`{"name":"My PR","client":{"client_id":"` + clientID + `","client_secret":"example"}}`),
 			prIdFn:           handlerstest.ValidPrIdExtractor(),
 			subscriptionIdFn: handlerstest.ValidSubscriptionIdExtractor(),
 			wantErr:          true,
 		},
 		{
 			name:             "bus_error_returns_error",
-			body:             handlerstest.JsonBody(map[string]string{"name": "My PR"}),
+			body:             bytes.NewBufferString(validBody),
 			prIdFn:           handlerstest.ValidPrIdExtractor(),
 			subscriptionIdFn: handlerstest.ValidSubscriptionIdExtractor(),
 			busErr:           errors.New("bus error"),
@@ -125,7 +134,7 @@ func TestCreateProtectedResourceHandler(t *testing.T) {
 		},
 		{
 			name:             "success_returns_201",
-			body:             handlerstest.JsonBody(map[string]string{"name": "My PR"}),
+			body:             bytes.NewBufferString(validBody),
 			prIdFn:           handlerstest.ValidPrIdExtractor(),
 			subscriptionIdFn: handlerstest.ValidSubscriptionIdExtractor(),
 			wantErr:          false,
@@ -153,12 +162,7 @@ func TestCreateProtectedResourceHandler(t *testing.T) {
 			assert.IsType(t, &prCreate.Command{}, bus.Calls[0].Arguments.Get(1))
 			assert.IsType(t, &clientCreateForPR.Command{}, bus.Calls[0].Arguments.Get(2))
 			assert.IsType(t, &scopeProvision.Command{}, bus.Calls[0].Arguments.Get(3))
-			var response struct {
-				ClientID string `json:"client_id"`
-			}
-			require.NoError(t, json.Unmarshal(w.Body.Bytes(), &response))
-			_, err = ids2.NewClientIdFromString(response.ClientID)
-			require.NoError(t, err)
+			assert.JSONEq(t, `{}`, w.Body.String())
 		})
 	}
 }

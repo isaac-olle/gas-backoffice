@@ -8,7 +8,7 @@ A protected resource can be a service that needs to create a scope or register a
 
 ## Decision
 
-1. The creation endpoint generates one client ID and returns it in the committed HTTP 201 response. The handler executes CreatePR, CreateClientForPR and CreateScopesForPRClient in that order through MultipleExecution. On failure, the transaction rolls back the rows and their outbox messages.
+1. The creation endpoint requires the caller to supply the client ID. The HTTP 201 response omits that ID. The handler executes CreatePR, CreateClientForPR and CreateScopesForPRClient in that order through MultipleExecution. On failure, the transaction rolls back the rows and their outbox messages.
 2. Store the association as backoffice.clients.managed_resource_id. The client owns the reference to the resource it manages. The resource uses the subscription from the path. The manager is created in the GAS resource's subscription with exactly client_credentials. Bootstrap injects a subscription resolver based on the configured GAS protected resource. Fresh seeds bind the frontend using its authorization-code client.
 3. The scope service receives the eight names from bootstrap. It locks the GAS protected resource, reuses active system definitions by resource and name, and inserts missing definitions. It grants the entire predefined set to the new machine manager. The request contract has no scope selection field.
 4. The first bearer operation reads a scope of the bound resource. It checks the signed permission, the live client, the managed resource and the current GAS grant. Soft deletion or disabling makes the actor ineligible. A hard-deleted resource releases the foreign key association.
@@ -52,19 +52,19 @@ Provisioning callers, including seed flows, must select or create a client. The 
 
 ## Implementation inventory
 
-The optional `client.client_secret` field registers a caller-supplied secret through the existing client secret creation command. When providing a secret, the caller also supplies its UUID as `client.client_secret_id`. The command uses the same transaction and GAS client authorization as the rest of the provisioning flow. GAS stores the secret hash. The HTTP 201 response includes only its identifier as `client_secret_id`, alongside `client_id`. Callers may provide a secret, a public assertion key, or both.
+The optional `client.client_secret` field registers a caller-supplied secret through the existing client secret creation command. When providing a secret, the caller also supplies its UUID as `client.client_secret_id`. The command uses the same transaction and GAS client authorization as the rest of the provisioning flow. GAS stores the secret hash. The HTTP 201 response includes only its identifier as `client_secret_id`. Callers may provide a secret, a public assertion key, or both.
 
-The create request may include a `client` object with an optional `client_id` and an optional `client_assertion_key` object. The key object requires `public_key` and `client_assertion_key_id`. Each supplied ID identifies a new record and conflicts if already used. The handler generates the client ID when omitted. The public key accepts one RSA PKIX PEM block and uses RS256, matching the existing key endpoint. The handler appends the existing assertion-key creation command to the same transaction. Its security use case checks access to the GAS client. The successful response includes `client_assertion_key_id` when a key was registered. The private key stays with the caller.
+The create request requires a `client` object with a `client_id` UUID. The `client_assertion_key` object is optional. The key object requires `public_key` and `client_assertion_key_id`. Each supplied ID identifies a new record and conflicts if already used. The public key accepts one RSA PKIX PEM block and uses RS256, matching the existing key endpoint. The handler appends the existing assertion-key creation command to the same transaction. Its security use case checks access to the GAS client. The successful response includes `client_assertion_key_id` when a key was registered. The private key stays with the caller.
 
 | File | Types and responsibilities |
 | --- | --- |
-| internal/server/handlers/protected_resources/create_protected_resource.go | CreateProtectedResourceHandler and createProtectedResourceRequest assemble the three commands and return the generated ID. |
+| internal/server/handlers/protected_resources/create_protected_resource.go | CreateProtectedResourceHandler and createProtectedResourceRequest validate the required client ID and assemble the provisioning commands. |
 | internal/bounded_contexts/security/client_assertion_keys/application/create/command.go | NewDefaultCommand supplies the RS256 default for both HTTP entry points. |
 | internal/server/handlers/security/create_client_assertion_key.go | CreateClientAssertionKeyHandler uses the same default command for standalone key registration. |
 | internal/shared/domain/vo/public_key.go | PublicKey validates that a registered PEM contains a single PKIX public key block. |
 | internal/bounded_contexts/security/client_assertion_keys/client_assertion_key.go | ClientAssertionKey uses the shared key factory to validate compatibility with the registered algorithm. |
 | internal/bounded_contexts/security/client_assertion_keys/application/create/service_unit_test.go | Covers mismatched key algorithms and multiple PEM blocks at the assertion-key creation boundary. |
-| internal/server/handlers/protected_resources/create_protected_resource_unit_test.go | Exercises the ordered command batch and the response client ID. |
+| internal/server/handlers/protected_resources/create_protected_resource_unit_test.go | Exercises the ordered command batch and the required request client ID. |
 | internal/bounded_contexts/backoffice/clients/application/create_for_pr/{command,service}.go | New Command, CommandHandler and Service create a machine client through the existing creator, with GAS ownership and the new resource ID. |
 | internal/bounded_contexts/backoffice/clients/application/create/command.go | Command carries the managed resource through client ownership. |
 | internal/bounded_contexts/backoffice/clients/{ownership,client,primitives}.go | Ownership, Client restoration and ClientPrimitives round-trip the association. |
