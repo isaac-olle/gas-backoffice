@@ -8,16 +8,19 @@ import (
 	backofficeAuth "github.com/isaac-olle/gas-backoffice/internal/bounded_contexts/backoffice/auth"
 	"github.com/isaac-olle/gas-backoffice/internal/bounded_contexts/backoffice/auth/application/initiate_login"
 	"github.com/isaac-olle/gas-backoffice/internal/shared/buses/query"
+	"github.com/isaac-olle/gas-backoffice/internal/shared/logger"
+	"github.com/isaac-olle/gas-backoffice/internal/shared/request_id"
 )
 
 const loginBindingCookieName = "__Host-backoffice_login"
 
 type LoginHandler struct {
 	queryBus query.Bus
+	log      logger.Logger
 }
 
-func NewLoginHandler(queryBus query.Bus) *LoginHandler {
-	return &LoginHandler{queryBus: queryBus}
+func NewLoginHandler(queryBus query.Bus, log logger.Logger) *LoginHandler {
+	return &LoginHandler{queryBus: queryBus, log: log}
 }
 
 func (h *LoginHandler) Execute(c *gin.Context) (any, error) {
@@ -29,6 +32,10 @@ func (h *LoginHandler) Success(c *gin.Context, result any) error {
 	res := result.(initiate_login.Result)
 	c.Header("Cache-Control", "no-store")
 	setLoginBindingCookie(c, res.LoginBinding, int(backofficeAuth.LoginStateTTL/time.Second))
+	h.log.Info("Login binding cookie issued",
+		logger.Field{Key: "request_id", Value: c.GetString(request_id.Header)},
+		logger.Field{Key: "host", Value: c.Request.Host},
+	)
 	c.Redirect(http.StatusFound, res.AuthorizationURL)
 	return nil
 }

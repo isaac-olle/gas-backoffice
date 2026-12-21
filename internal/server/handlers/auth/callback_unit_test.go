@@ -17,6 +17,7 @@ import (
 	authHandlers "github.com/isaac-olle/gas-backoffice/internal/server/handlers/auth"
 	"github.com/isaac-olle/gas-backoffice/internal/server/middlewares/authenticators"
 	"github.com/isaac-olle/gas-backoffice/internal/shared/buses/query"
+	"github.com/isaac-olle/gas-backoffice/internal/shared/logger"
 )
 
 type stubQueryBus struct {
@@ -82,7 +83,7 @@ func TestCallbackHandler(t *testing.T) {
 				AccessToken: "the-token", RefreshToken: "refresh-token", CSRFToken: "csrf-token",
 				AccessExpiresAt: now.Add(time.Hour), SessionExpiresAt: now.Add(8 * time.Hour),
 			}, err: tt.dispatchErr}
-			h := authHandlers.NewCallbackHandler(bus)
+			h := authHandlers.NewCallbackHandler(bus, logger.DummyLogger{})
 
 			w := httptest.NewRecorder()
 			c, _ := gin.CreateTestContext(w)
@@ -130,7 +131,7 @@ func TestCallbackHandler(t *testing.T) {
 func TestCallbackHandler_Default(t *testing.T) {
 	t.Parallel()
 
-	h := authHandlers.NewCallbackHandler(&stubQueryBus{})
+	h := authHandlers.NewCallbackHandler(&stubQueryBus{}, logger.DummyLogger{})
 	w := httptest.NewRecorder()
 	c, _ := gin.CreateTestContext(w)
 	c.Request, _ = http.NewRequest(http.MethodPost, "/v1/backoffice/auth/callback", nil)

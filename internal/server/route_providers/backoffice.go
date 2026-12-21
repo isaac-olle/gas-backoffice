@@ -21,9 +21,11 @@ import (
 	"github.com/isaac-olle/gas-backoffice/internal/shared/buses/query"
 	"github.com/isaac-olle/gas-backoffice/internal/shared/domain/vo"
 	"github.com/isaac-olle/gas-backoffice/internal/shared/domain/vo/ids"
+	"github.com/isaac-olle/gas-backoffice/internal/shared/logger"
 )
 
 type Backoffice struct {
+	log             logger.Logger
 	executor        *middlewares.HandlerMiddleware
 	queryBus        query.Bus
 	commandExecutor command.CommandExecutor
@@ -39,9 +41,9 @@ func NewBackoffice(
 	commandExecutor command.CommandExecutor,
 	sessionResolver auth.SessionTokenResolver,
 	allowedOrigins, cookieOrigins []string,
-	gasAudience string,
+	gasAudience string, log logger.Logger,
 ) *Backoffice {
-	return &Backoffice{executor: executor, queryBus: queryBus, commandExecutor: commandExecutor,
+	return &Backoffice{log: log, executor: executor, queryBus: queryBus, commandExecutor: commandExecutor,
 		sessionResolver: sessionResolver, allowedOrigins: allowedOrigins, cookieOrigins: cookieOrigins, gasAudience: gasAudience}
 }
 
@@ -68,12 +70,12 @@ func (p *Backoffice) Register(root *gin.RouterGroup) {
 }
 
 func (p *Backoffice) registerLogin(g *gin.RouterGroup) {
-	g.GET("/auth/login", p.executor.Run(authHandlers.NewLoginHandler(p.queryBus)))
+	g.GET("/auth/login", p.executor.Run(authHandlers.NewLoginHandler(p.queryBus, p.log)))
 }
 
 func (p *Backoffice) registerAuth(g *gin.RouterGroup) {
 	auth := g.Group("/auth", middlewares.RequireAllowedOrigin(p.cookieOrigins))
-	auth.POST("/callback", p.executor.Run(authHandlers.NewCallbackHandler(p.queryBus)))
+	auth.POST("/callback", p.executor.Run(authHandlers.NewCallbackHandler(p.queryBus, p.log)))
 	auth.GET("/csrf", p.executor.Run(authHandlers.NewCSRFHandler(p.queryBus)))
 	auth.POST("/refresh", p.executor.Run(authHandlers.NewRefreshHandler(p.queryBus)))
 	auth.POST("/logout", middlewares.SessionAuthentication(p.sessionResolver),

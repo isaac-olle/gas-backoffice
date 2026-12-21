@@ -11,6 +11,7 @@ import (
 	"github.com/isaac-olle/gas-backoffice/internal/bounded_contexts/backoffice/auth/application/initiate_login"
 	"github.com/isaac-olle/gas-backoffice/internal/server/handlers/auth"
 	"github.com/isaac-olle/gas-backoffice/internal/server/handlers/handlerstest"
+	"github.com/isaac-olle/gas-backoffice/internal/shared/logger"
 )
 
 func TestLoginHandler_Execute(t *testing.T) {
@@ -28,7 +29,7 @@ func TestLoginHandler_Execute(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
 			queries := handlerstest.NewQueryBus(tt.result, tt.busErr)
-			h := auth.NewLoginHandler(queries)
+			h := auth.NewLoginHandler(queries, logger.DummyLogger{})
 			recorder, c := handlerstest.NewCtx(http.MethodGet, nil)
 			c.Request.URL.RawQuery = "idp_reference_name=google"
 			result, err := h.Execute(c)
