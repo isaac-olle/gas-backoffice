@@ -1,8 +1,6 @@
 package client_assertion_keys
 
 import (
-	"strings"
-
 	"github.com/isaac-olle/gas-backoffice/internal/shared/app_errors"
 	"github.com/isaac-olle/gas-backoffice/internal/shared/crypto/key_factory"
 	aggregate2 "github.com/isaac-olle/gas-backoffice/internal/shared/domain/aggregate"
@@ -38,7 +36,7 @@ func NewClientAssertionKeyForSubscription(cakId ids2.ClientAssertionKeyId, clien
 func newClientAssertionKey(cakId ids2.ClientAssertionKeyId, ownership Ownership, algorithmString, publicKey string) (*ClientAssertionKey, error) {
 	errArr := app_errors.NewEmptyErrorArray()
 
-	key, err := vo2.NewPublicKeyFromPEMString(strings.TrimSpace(publicKey))
+	key, err := vo2.NewPublicKeyFromPEMString(publicKey)
 	if err != nil {
 		errArr.AddError(err)
 	}
