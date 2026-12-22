@@ -2,6 +2,7 @@ package infrastructure
 
 import (
 	"context"
+	"errors"
 	"fmt"
 
 	"github.com/isaac-olle/gas-backoffice/internal/shared/persistance"
@@ -64,9 +65,15 @@ func (r *PostgresRepository[T]) Insert(ctx context.Context, query string, args .
 func (r *PostgresRepository[T]) InsertWithActiveParent(ctx context.Context, parentQuery, insertQuery string, args ...any) error {
 	query := "WITH active_parent AS MATERIALIZED (" + parentQuery + "), inserted AS (" + insertQuery +
 		" ON CONFLICT (id) DO NOTHING RETURNING 1) SELECT EXISTS (SELECT 1 FROM active_parent), EXISTS (SELECT 1 FROM inserted)"
+	return r.InsertAssigned(ctx, query, args...)
+}
+
+// InsertAssigned consumes an atomic statement reporting whether the active parent
+// existed and whether the new ID was inserted with its subscription assignment.
+func (r *PostgresRepository[T]) InsertAssigned(ctx context.Context, query string, args ...any) error {
 	var parentExists, inserted bool
 	if err := r.QueryRow(ctx, query, args...).Scan(&parentExists, &inserted); err != nil {
-		return err
+		return SubscriptionNameError(err)
 	}
 	if !parentExists {
 		return persistance.ErrParentUnavailable
@@ -140,4 +147,16 @@ func (r *PostgresRepository[T]) WithTx(ctx context.Context, fn func(tx pgx.Tx) e
 		return fmt.Errorf("error committing transaction: %w", err)
 	}
 	return nil
+}
+
+// SubscriptionNameError maps the unique active-name indexes to a domain-neutral conflict.
+func SubscriptionNameError(err error) error {
+	var pgErr *pgconn.PgError
+	if errors.As(err, &pgErr) && pgErr.Code == "23505" {
+		switch pgErr.ConstraintName {
+		case "clients_subscription_name_unique", "protected_resources_subscription_name_unique", "scopes_name_protected_resource_id_unique":
+			return fmt.Errorf("%w: %w", persistance.ErrDuplicateName, err)
+		}
+	}
+	return err
 }

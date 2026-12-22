@@ -42,7 +42,7 @@ func TestIntegrationAccessTokenClaims(t *testing.T) {
 	repo.EXPECT().SearchByProtectedResourceId(mock.Anything, mock.Anything).Return(&key_pairs.KeyPair{}, nil)
 	signer := &capturedTokenSigner{}
 	bus := tokenSigningBus{handler: signing.NewQueryHandler(signing.NewService(keyservices.NewKeyPairFinder(repo), signer))}
-	generator := infrastructure.NewBusAccessTokenGenerator(bus)
+	generator := infrastructure.NewBusAccessTokenGenerator(bus, fixedAudience("https://backoffice.example"))
 	claims := newResolvedTokenClaims(t)
 	_, err := generator.GenerateAccessToken(ctx, claims)
 	require.NoError(t, err)
@@ -50,7 +50,7 @@ func TestIntegrationAccessTokenClaims(t *testing.T) {
 	assert.NotEmpty(t, firstSubject)
 	assert.Equal(t, claims.Subject, firstSubject)
 	assert.NotEqual(t, claims.ClientID, firstSubject)
-	assert.Equal(t, claims.ProtectedResourceId, signer.spec.Aud)
+	assert.Equal(t, "https://backoffice.example", signer.spec.Aud)
 	assert.Equal(t, claims.IdpID, signer.spec.ExtraClaims["idp_id"])
 	assert.Equal(t, claims.ClientID, signer.spec.ExtraClaims["client_id"])
 	assert.Equal(t, claims.Scope, signer.spec.ExtraClaims["scope"])

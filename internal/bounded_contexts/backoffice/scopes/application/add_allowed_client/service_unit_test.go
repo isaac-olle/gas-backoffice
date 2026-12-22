@@ -9,7 +9,6 @@ import (
 	"github.com/isaac-olle/gas-backoffice/internal/shared/buses/event"
 	eventmocks "github.com/isaac-olle/gas-backoffice/internal/shared/buses/event/mocks"
 	"github.com/isaac-olle/gas-backoffice/internal/shared/domain/vo/ids"
-	sharedDomainServices "github.com/isaac-olle/gas-backoffice/internal/shared/domain_services"
 	backofficeEvents "github.com/isaac-olle/gas-backoffice/internal/shared/events/backoffice"
 	"github.com/isaac-olle/gas-backoffice/internal/shared/persistance"
 
@@ -24,7 +23,7 @@ import (
 )
 
 func newService(repo *scopemocks.MockRepository, bus *eventmocks.MockBus, clientRepo *clientProjectionRepoStub) *add_allowed_client.Service {
-	return add_allowed_client.NewService(domain_services.NewScopeFinder(repo), repo, bus, domain_services.NewClientProjectionFinder(clientRepo), sharedDomainServices.NewSubscriptionAuthorizer())
+	return add_allowed_client.NewService(domain_services.NewScopeFinder(repo), repo, bus, domain_services.NewClientProjectionFinder(clientRepo))
 }
 
 func TestAddAllowedClient(t *testing.T) {
@@ -54,7 +53,7 @@ func TestAddAllowedClient(t *testing.T) {
 
 		svc := newService(repo, bus, clientRepo)
 		require.NoError(t, svc.AddAllowedClient(context.Background(),
-			aCommand(t, withScopeId(scopeId.String()), withClientId(clientId.String()), withAuthor(authorFor(t, subscriptionId)))))
+			aCommand(t, withScopeId(scopeId.String()), withClientId(clientId.String()), withOwner(subscriptionId))))
 
 		assert.Contains(t, saved.ToPrimitives().AllowedClientIds, clientId.String())
 	})
@@ -85,9 +84,9 @@ func TestAddAllowedClient(t *testing.T) {
 			wantCode: scopes.ErrScopeNotFound,
 		},
 		{
-			desc: "returns forbidden when author lacks subscription access",
+			desc: "returns forbidden when owner lacks subscription access",
 			cmd: func(t *testing.T) *add_allowed_client.Command {
-				return aCommand(t, withAuthor(authorFor(t, ids.NewSubscriptionId())))
+				return aCommand(t, withOwner(ids.NewSubscriptionId()))
 			},
 			setupRepo: func(repo *scopemocks.MockRepository) {
 				scope, _ := aScope(t, prId, subscriptionId)
@@ -98,14 +97,14 @@ func TestAddAllowedClient(t *testing.T) {
 		{
 			desc: "rejects invalid client id before looking up the scope",
 			cmd: func(t *testing.T) *add_allowed_client.Command {
-				return aCommand(t, withClientId("not-a-uuid"), withAuthor(authorFor(t, subscriptionId)))
+				return aCommand(t, withClientId("not-a-uuid"), withOwner(subscriptionId))
 			},
 			wantCode: scopes.ErrScopeNotFound,
 		},
 		{
 			desc: "returns not found when client projection lookup fails",
 			cmd: func(t *testing.T) *add_allowed_client.Command {
-				return aCommand(t, withAuthor(authorFor(t, subscriptionId)))
+				return aCommand(t, withOwner(subscriptionId))
 			},
 			setupRepo: func(repo *scopemocks.MockRepository) {
 				scope, _ := aScope(t, prId, subscriptionId)
@@ -117,7 +116,7 @@ func TestAddAllowedClient(t *testing.T) {
 		{
 			desc: "returns forbidden when client and scope belong to different subscriptions",
 			cmd: func(t *testing.T) *add_allowed_client.Command {
-				return aCommand(t, withAuthor(authorFor(t, subscriptionId)))
+				return aCommand(t, withOwner(subscriptionId))
 			},
 			setupRepo: func(repo *scopemocks.MockRepository) {
 				scope, _ := aScope(t, prId, subscriptionId)
@@ -129,7 +128,7 @@ func TestAddAllowedClient(t *testing.T) {
 		{
 			desc: "returns ErrScopeNotSaved when save fails",
 			cmd: func(t *testing.T) *add_allowed_client.Command {
-				return aCommand(t, withAuthor(authorFor(t, subscriptionId)))
+				return aCommand(t, withOwner(subscriptionId))
 			},
 			setupRepo: func(repo *scopemocks.MockRepository) {
 				scope, _ := aScope(t, prId, subscriptionId)
@@ -145,7 +144,7 @@ func TestAddAllowedClient(t *testing.T) {
 		{
 			desc: "returns conflict when repository reports concurrent modification",
 			cmd: func(t *testing.T) *add_allowed_client.Command {
-				return aCommand(t, withAuthor(authorFor(t, subscriptionId)))
+				return aCommand(t, withOwner(subscriptionId))
 			},
 			setupRepo: func(repo *scopemocks.MockRepository) {
 				scope, _ := aScope(t, prId, subscriptionId)

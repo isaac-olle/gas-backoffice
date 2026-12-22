@@ -9,6 +9,7 @@ import (
 
 type Repository interface {
 	persistance.Repository[*Scope, ids.ScopeId]
+	FindByDeletedResource(context.Context, ids.ProtectedResourceId, ids.SubscriptionId) ([]*Scope, error)
 	// FindByAllowedClientId returns every non-deleted scope whose allowedClientIds
 	// contains the given client. Used to clean up a client's grants when the
 	// client itself is deleted.

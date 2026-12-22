@@ -13,7 +13,7 @@ import (
 	"github.com/isaac-olle/gas-backoffice/internal/shared/app_errors"
 )
 
-// Request holds the raw /oidc/authorize parameters.
+// Request holds the raw /v1/oauth2/authorize parameters.
 type Request struct {
 	ResponseType        string
 	ClientID            string
@@ -25,7 +25,7 @@ type Request struct {
 	IdpReferenceName    string
 }
 
-// Service validates an /oidc/authorize request and redirects the browser to
+// Service validates an /v1/oauth2/authorize request and redirects the browser to
 // the identity provider. It no longer persists anything: the authorization
 // request is carried, self-contained and encrypted, in the "state" sent to
 // the IDP, and the AuthorizationCodeSession is only created once the user

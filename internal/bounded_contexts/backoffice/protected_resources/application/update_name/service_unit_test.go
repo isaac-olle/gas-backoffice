@@ -8,9 +8,7 @@ import (
 	"github.com/isaac-olle/gas-backoffice/internal/shared/app_errors"
 	"github.com/isaac-olle/gas-backoffice/internal/shared/buses/event"
 	eventmocks "github.com/isaac-olle/gas-backoffice/internal/shared/buses/event/mocks"
-	"github.com/isaac-olle/gas-backoffice/internal/shared/domain/vo"
 	"github.com/isaac-olle/gas-backoffice/internal/shared/domain/vo/ids"
-	sharedDomainServices "github.com/isaac-olle/gas-backoffice/internal/shared/domain_services"
 	backofficeEvents "github.com/isaac-olle/gas-backoffice/internal/shared/events/backoffice"
 	"github.com/isaac-olle/gas-backoffice/internal/shared/persistance"
 
@@ -29,15 +27,7 @@ func newService(t *testing.T) (*update_name.Service, *prmocks.MockRepository, *e
 	bus := eventmocks.NewMockBus(t)
 	finder := domain_services.NewProtectedResourceFinder(repo)
 	duplicateNameChecker := domain_services.NewDuplicateNameChecker(repo)
-	return update_name.NewService(finder, duplicateNameChecker, repo, bus, sharedDomainServices.NewSubscriptionAuthorizer()), repo, bus
-}
-
-func authorFor(t *testing.T, subscriptionId ids.SubscriptionId) *vo.UserAuthor {
-	t.Helper()
-	author, err := vo.NewUserAuthorWithMemberships(ids.NewUserId().String(), ids.NewUserId().String(), vo.SubscriptionUserRole,
-		[]vo.SubscriptionMembership{{SubscriptionId: subscriptionId, SubscriptionRole: vo.UserSubscriptionRole}})
-	require.NoError(t, err)
-	return author
+	return update_name.NewService(finder, duplicateNameChecker, repo, bus), repo, bus
 }
 
 func TestUpdateName(t *testing.T) {
@@ -66,12 +56,12 @@ func TestUpdateName(t *testing.T) {
 			})).
 			Return()
 
-		require.NoError(t, svc.UpdateName(context.Background(), update_name.NewCommand(prId, "New Name", authorFor(t, subscriptionId))))
+		require.NoError(t, svc.UpdateName(context.Background(), update_name.NewCommand(prId, "New Name", subscriptionId)))
 		require.NotNil(t, saved)
 		assert.Equal(t, "New Name", saved.ToPrimitives().Name)
 	})
 
-	t.Run("returns forbidden error when author lacks subscription access", func(t *testing.T) {
+	t.Run("returns forbidden error when owner lacks subscription access", func(t *testing.T) {
 		t.Parallel()
 		svc, repo, _ := newService(t)
 		pr := aPR(t, ids.NewSubscriptionId())
@@ -80,14 +70,14 @@ func TestUpdateName(t *testing.T) {
 
 		repo.EXPECT().SearchById(mock.Anything, prId).Return(pr, nil)
 
-		err = svc.UpdateName(context.Background(), update_name.NewCommand(prId, "New Name", authorFor(t, ids.NewSubscriptionId())))
+		err = svc.UpdateName(context.Background(), update_name.NewCommand(prId, "New Name", ids.NewSubscriptionId()))
 		assertErrCode(t, err, protected_resources.ErrInvalidOwnership)
 	})
 
 	errCases := []struct {
 		desc      string
 		newName   string
-		setupRepo func(repo *prmocks.MockRepository) (ids.ProtectedResourceId, *vo.UserAuthor)
+		setupRepo func(repo *prmocks.MockRepository) (ids.ProtectedResourceId, ids.SubscriptionId)
 		wantCode  app_errors.ErrorCode
 	}{
 		{
@@ -98,17 +88,17 @@ func TestUpdateName(t *testing.T) {
 		{
 			desc:    "returns not found error when resource is not in repo",
 			newName: "New Name",
-			setupRepo: func(repo *prmocks.MockRepository) (ids.ProtectedResourceId, *vo.UserAuthor) {
+			setupRepo: func(repo *prmocks.MockRepository) (ids.ProtectedResourceId, ids.SubscriptionId) {
 				prId := ids.NewProtectedResourceId()
 				repo.EXPECT().SearchById(mock.Anything, prId).Return(nil, fmt.Errorf("not found"))
-				return prId, authorFor(t, ids.NewSubscriptionId())
+				return prId, ids.NewSubscriptionId()
 			},
 			wantCode: protected_resources.ErrProtectedResourceNotFound,
 		},
 		{
 			desc:    "returns forbidden when protected resource is system resource",
 			newName: "New Name",
-			setupRepo: func(repo *prmocks.MockRepository) (ids.ProtectedResourceId, *vo.UserAuthor) {
+			setupRepo: func(repo *prmocks.MockRepository) (ids.ProtectedResourceId, ids.SubscriptionId) {
 				prId := ids.NewProtectedResourceId()
 				subscriptionId := ids.NewSubscriptionId()
 				pr, err := protected_resources.FromPrimitives(protected_resources.ProtectedResourcePrimitives{
@@ -119,28 +109,28 @@ func TestUpdateName(t *testing.T) {
 				})
 				require.NoError(t, err)
 				repo.EXPECT().SearchById(mock.Anything, prId).Return(pr, nil)
-				return prId, authorFor(t, subscriptionId)
+				return prId, subscriptionId
 			},
 			wantCode: protected_resources.ErrSystemResource,
 		},
 		{
 			desc:    "returns conflict error when name already exists",
 			newName: "New Name",
-			setupRepo: func(repo *prmocks.MockRepository) (ids.ProtectedResourceId, *vo.UserAuthor) {
+			setupRepo: func(repo *prmocks.MockRepository) (ids.ProtectedResourceId, ids.SubscriptionId) {
 				subscriptionId := ids.NewSubscriptionId()
 				pr := aPR(t, subscriptionId)
 				prId, err := ids.NewProtectedResourceIdFromString(pr.ToPrimitives().Id)
 				require.NoError(t, err)
 				repo.EXPECT().SearchById(mock.Anything, prId).Return(pr, nil)
 				repo.EXPECT().Matching(mock.Anything, mock.Anything).Return([]*protected_resources.ProtectedResource{pr}, nil)
-				return prId, authorFor(t, subscriptionId)
+				return prId, subscriptionId
 			},
 			wantCode: protected_resources.ErrProtectedResourceDuplicateName,
 		},
 		{
 			desc:    "returns internal error when save fails",
 			newName: "New Name",
-			setupRepo: func(repo *prmocks.MockRepository) (ids.ProtectedResourceId, *vo.UserAuthor) {
+			setupRepo: func(repo *prmocks.MockRepository) (ids.ProtectedResourceId, ids.SubscriptionId) {
 				subscriptionId := ids.NewSubscriptionId()
 				pr := aPR(t, subscriptionId)
 				prId, err := ids.NewProtectedResourceIdFromString(pr.ToPrimitives().Id)
@@ -148,14 +138,14 @@ func TestUpdateName(t *testing.T) {
 				repo.EXPECT().SearchById(mock.Anything, prId).Return(pr, nil)
 				repo.EXPECT().Matching(mock.Anything, mock.Anything).Return(nil, nil)
 				repo.EXPECT().Save(mock.Anything, mock.AnythingOfType("*protected_resources.ProtectedResource")).Return(fmt.Errorf("db error"))
-				return prId, authorFor(t, subscriptionId)
+				return prId, subscriptionId
 			},
 			wantCode: protected_resources.ErrProtectedResourceNotSaved,
 		},
 		{
 			desc:    "returns conflict when repository reports concurrent modification",
 			newName: "New Name",
-			setupRepo: func(repo *prmocks.MockRepository) (ids.ProtectedResourceId, *vo.UserAuthor) {
+			setupRepo: func(repo *prmocks.MockRepository) (ids.ProtectedResourceId, ids.SubscriptionId) {
 				subscriptionId := ids.NewSubscriptionId()
 				pr := aPR(t, subscriptionId)
 				prId, err := ids.NewProtectedResourceIdFromString(pr.ToPrimitives().Id)
@@ -163,7 +153,7 @@ func TestUpdateName(t *testing.T) {
 				repo.EXPECT().SearchById(mock.Anything, prId).Return(pr, nil)
 				repo.EXPECT().Matching(mock.Anything, mock.Anything).Return(nil, nil)
 				repo.EXPECT().Save(mock.Anything, mock.AnythingOfType("*protected_resources.ProtectedResource")).Return(persistance.ErrConcurrentModification)
-				return prId, authorFor(t, subscriptionId)
+				return prId, subscriptionId
 			},
 			wantCode: protected_resources.ErrProtectedResourceConcurrentModification,
 		},
@@ -177,14 +167,14 @@ func TestUpdateName(t *testing.T) {
 			finder := domain_services.NewProtectedResourceFinder(repo)
 			duplicateNameChecker := domain_services.NewDuplicateNameChecker(repo)
 			var prId ids.ProtectedResourceId
-			var author *vo.UserAuthor
+			var owner ids.SubscriptionId
 			if tc.setupRepo != nil {
-				prId, author = tc.setupRepo(repo)
+				prId, owner = tc.setupRepo(repo)
 			} else {
 				prId = ids.NewProtectedResourceId()
-				author = authorFor(t, ids.NewSubscriptionId())
+				owner = ids.NewSubscriptionId()
 			}
-			err := update_name.NewService(finder, duplicateNameChecker, repo, bus, sharedDomainServices.NewSubscriptionAuthorizer()).UpdateName(context.Background(), update_name.NewCommand(prId, tc.newName, author))
+			err := update_name.NewService(finder, duplicateNameChecker, repo, bus).UpdateName(context.Background(), update_name.NewCommand(prId, tc.newName, owner))
 			assertErrCode(t, err, tc.wantCode)
 		})
 	}

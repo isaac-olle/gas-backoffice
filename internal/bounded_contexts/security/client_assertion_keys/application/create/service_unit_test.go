@@ -17,9 +17,7 @@ import (
 	"github.com/isaac-olle/gas-backoffice/internal/shared/app_errors"
 	"github.com/isaac-olle/gas-backoffice/internal/shared/buses/event"
 	eventmocks "github.com/isaac-olle/gas-backoffice/internal/shared/buses/event/mocks"
-	"github.com/isaac-olle/gas-backoffice/internal/shared/domain/vo"
 	ids2 "github.com/isaac-olle/gas-backoffice/internal/shared/domain/vo/ids"
-	sharedDomainServices "github.com/isaac-olle/gas-backoffice/internal/shared/domain_services"
 	securityEvents "github.com/isaac-olle/gas-backoffice/internal/shared/events/security"
 )
 
@@ -31,7 +29,7 @@ func assertErrCode(t *testing.T, err error, code app_errors.ErrorCode) {
 }
 
 func newService(repo client_assertion_keys.Repository, bus event.Bus, projection *client_projection.ClientProjection) *create.Service {
-	return create.NewService(&fakeClientProjectionRepository{projection: projection}, repo, bus, sharedDomainServices.NewSubscriptionAuthorizer())
+	return create.NewService(&fakeClientProjectionRepository{projection: projection}, repo, bus)
 }
 
 func newClientId(t *testing.T) ids2.ClientId {
@@ -46,14 +44,6 @@ func newCakId(t *testing.T) ids2.ClientAssertionKeyId {
 	id, err := ids2.NewClientAssertionKeyIdFromString(uuid.New().String())
 	require.NoError(t, err)
 	return id
-}
-
-func authorFor(t *testing.T, subscriptionId ids2.SubscriptionId) *vo.UserAuthor {
-	t.Helper()
-	author, err := vo.NewUserAuthorWithMemberships(ids2.NewUserId().String(), ids2.NewUserId().String(), vo.SubscriptionUserRole,
-		[]vo.SubscriptionMembership{{SubscriptionId: subscriptionId, SubscriptionRole: vo.UserSubscriptionRole}})
-	require.NoError(t, err)
-	return author
 }
 
 func TestCreateClientAssertionKeyService_HappyPath(t *testing.T) {
@@ -78,7 +68,7 @@ func TestCreateClientAssertionKeyService_HappyPath(t *testing.T) {
 
 	svc := newService(repo, bus, aClientProjection(clientId, subscriptionId))
 
-	cmd := create.NewCommand(cakId, clientId, "RS256", validPubKeyHex, authorFor(t, subscriptionId))
+	cmd := create.NewCommand(cakId, clientId, "RS256", validPubKeyHex, subscriptionId)
 	require.NoError(t, svc.Create(context.Background(), cmd))
 
 	require.NotNil(t, savedCAK)
@@ -103,7 +93,7 @@ func TestCreateClientAssertionKeyService_ErrorCases(t *testing.T) {
 
 	tests := []struct {
 		name        string
-		author      func(t *testing.T) *vo.UserAuthor
+		owner       func(t *testing.T) ids2.SubscriptionId
 		publicKey   string
 		algorithm   string
 		noClient    bool
@@ -112,39 +102,39 @@ func TestCreateClientAssertionKeyService_ErrorCases(t *testing.T) {
 	}{
 		{
 			name:        "returns not found when client does not exist",
-			author:      func(t *testing.T) *vo.UserAuthor { return authorFor(t, subscriptionId) },
+			owner:       func(t *testing.T) ids2.SubscriptionId { return subscriptionId },
 			publicKey:   validPubKeyHex,
 			noClient:    true,
 			wantErrCode: client_assertion_keys.ErrClientAssertionKeyNotCreated,
 		},
 		{
-			name:        "returns forbidden when author lacks subscription access",
-			author:      func(t *testing.T) *vo.UserAuthor { return authorFor(t, ids2.NewSubscriptionId()) },
+			name:        "returns forbidden when owner lacks subscription access",
+			owner:       func(t *testing.T) ids2.SubscriptionId { return ids2.NewSubscriptionId() },
 			publicKey:   validPubKeyHex,
-			wantErrCode: sharedDomainServices.SubscriptionAccessDenied,
+			wantErrCode: "SUBSCRIPTION_ACCESS_DENIED",
 		},
 		{
 			name:        "rejects empty public key",
-			author:      func(t *testing.T) *vo.UserAuthor { return authorFor(t, subscriptionId) },
+			owner:       func(t *testing.T) ids2.SubscriptionId { return subscriptionId },
 			publicKey:   "",
 			wantErrCode: client_assertion_keys.ErrClientAssertionKeyNotCreated,
 		},
 		{
 			name:        "rejects multiple PEM blocks",
-			author:      func(t *testing.T) *vo.UserAuthor { return authorFor(t, subscriptionId) },
+			owner:       func(t *testing.T) ids2.SubscriptionId { return subscriptionId },
 			publicKey:   validPubKeyHex + validPubKeyHex,
 			wantErrCode: client_assertion_keys.ErrClientAssertionKeyNotCreated,
 		},
 		{
 			name:        "rejects an RSA key registered for ECDSA",
-			author:      func(t *testing.T) *vo.UserAuthor { return authorFor(t, subscriptionId) },
+			owner:       func(t *testing.T) ids2.SubscriptionId { return subscriptionId },
 			publicKey:   validPubKeyHex,
 			algorithm:   "ES256",
 			wantErrCode: client_assertion_keys.ErrClientAssertionKeyNotCreated,
 		},
 		{
 			name:      "wraps repository save error",
-			author:    func(t *testing.T) *vo.UserAuthor { return authorFor(t, subscriptionId) },
+			owner:     func(t *testing.T) ids2.SubscriptionId { return subscriptionId },
 			publicKey: validPubKeyHex,
 			setupRepo: func(repo *cakmocks.MockClientAssertionKeyRepository) {
 				repo.EXPECT().Insert(mock.Anything, mock.Anything).Return(errors.New("db error"))
@@ -176,7 +166,7 @@ func TestCreateClientAssertionKeyService_ErrorCases(t *testing.T) {
 			if algorithm == "" {
 				algorithm = "RS256"
 			}
-			cmd := create.NewCommand(newCakId(t), clientId, algorithm, tc.publicKey, tc.author(t))
+			cmd := create.NewCommand(newCakId(t), clientId, algorithm, tc.publicKey, tc.owner(t))
 			err := svc.Create(context.Background(), cmd)
 
 			assertErrCode(t, err, tc.wantErrCode)

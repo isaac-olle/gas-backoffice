@@ -31,3 +31,14 @@ type Summary struct {
 	Name     string `json:"name"`
 	IsSystem bool   `json:"is_system"`
 }
+
+// ResourceProjection is the read model of the resources each subscription owns. It is fed only by
+// the handlers of backoffice events. Every operation is idempotent so a redelivered event is harmless.
+type ResourceProjection interface {
+	AssignClient(ctx context.Context, subscription ids.SubscriptionId, client ids.ClientId, name string) error
+	ReleaseClient(ctx context.Context, subscription ids.SubscriptionId, client ids.ClientId) error
+	AssignProtectedResource(ctx context.Context, subscription ids.SubscriptionId, resource ids.ProtectedResourceId, name string) error
+	ReleaseProtectedResource(ctx context.Context, subscription ids.SubscriptionId, resource ids.ProtectedResourceId) error
+	AssignScope(ctx context.Context, subscription ids.SubscriptionId, scope ids.ScopeId, resource ids.ProtectedResourceId, name string) error
+	ReleaseScope(ctx context.Context, subscription ids.SubscriptionId, scope ids.ScopeId) error
+}

@@ -35,7 +35,7 @@ func TestRemoveScopeIdOnScopeDeleted(t *testing.T) {
 		scopeId := ids2.NewScopeId()
 		pr.AddScopeId(scopeId)
 
-		evt := backofficeevents.NewScopeDeleted(scopeId.String(), prId.String())
+		evt := backofficeevents.NewScopeDeleted(scopeId.String(), prId.String(), "00000000-0000-0000-0000-000000000001")
 
 		repo.EXPECT().SearchByIdIncludingDeleted(mock.Anything, prId).Return(pr, false, nil)
 		repo.EXPECT().Save(mock.Anything, pr).Return(nil)
@@ -52,24 +52,24 @@ func TestRemoveScopeIdOnScopeDeleted(t *testing.T) {
 	}{
 		{
 			desc:     "rejects invalid protected resource id in event",
-			evt:      backofficeevents.NewScopeDeleted(ids2.NewScopeId().String(), "not-a-uuid"),
+			evt:      backofficeevents.NewScopeDeleted(ids2.NewScopeId().String(), "not-a-uuid", "00000000-0000-0000-0000-000000000001"),
 			wantCode: protected_resources.ErrProtectedResourceNotFound,
 		},
 		{
 			desc:     "rejects invalid scope id in event",
-			evt:      backofficeevents.NewScopeDeleted("not-a-uuid", ids2.NewProtectedResourceId().String()),
+			evt:      backofficeevents.NewScopeDeleted("not-a-uuid", ids2.NewProtectedResourceId().String(), "00000000-0000-0000-0000-000000000001"),
 			wantCode: protected_resources.ErrProtectedResourceNotFound,
 		},
 		{
 			desc: "skips a soft-deleted protected resource",
-			evt:  backofficeevents.NewScopeDeleted(ids2.NewScopeId().String(), ids2.NewProtectedResourceId().String()),
+			evt:  backofficeevents.NewScopeDeleted(ids2.NewScopeId().String(), ids2.NewProtectedResourceId().String(), "00000000-0000-0000-0000-000000000001"),
 			setupRepo: func(repo *prmocks.MockRepository) {
 				repo.EXPECT().SearchByIdIncludingDeleted(mock.Anything, mock.Anything).Return(aPRForEventHandlers(t, ids2.NewSubscriptionId()), true, nil)
 			},
 		},
 		{
 			desc: "reports a physically missing protected resource",
-			evt:  backofficeevents.NewScopeDeleted(ids2.NewScopeId().String(), ids2.NewProtectedResourceId().String()),
+			evt:  backofficeevents.NewScopeDeleted(ids2.NewScopeId().String(), ids2.NewProtectedResourceId().String(), "00000000-0000-0000-0000-000000000001"),
 			setupRepo: func(repo *prmocks.MockRepository) {
 				repo.EXPECT().SearchByIdIncludingDeleted(mock.Anything, mock.Anything).Return(nil, false, nil)
 			},
@@ -77,7 +77,7 @@ func TestRemoveScopeIdOnScopeDeleted(t *testing.T) {
 		},
 		{
 			desc: "maps concurrent modification to conflict",
-			evt:  backofficeevents.NewScopeDeleted(ids2.NewScopeId().String(), ids2.NewProtectedResourceId().String()),
+			evt:  backofficeevents.NewScopeDeleted(ids2.NewScopeId().String(), ids2.NewProtectedResourceId().String(), "00000000-0000-0000-0000-000000000001"),
 			setupRepo: func(repo *prmocks.MockRepository) {
 				repo.EXPECT().SearchByIdIncludingDeleted(mock.Anything, mock.Anything).Return(aPRForEventHandlers(t, ids2.NewSubscriptionId()), false, nil)
 				repo.EXPECT().Save(mock.Anything, mock.Anything).Return(persistance.ErrConcurrentModification)
@@ -86,7 +86,7 @@ func TestRemoveScopeIdOnScopeDeleted(t *testing.T) {
 		},
 		{
 			desc: "wraps repository save failure",
-			evt:  backofficeevents.NewScopeDeleted(ids2.NewScopeId().String(), ids2.NewProtectedResourceId().String()),
+			evt:  backofficeevents.NewScopeDeleted(ids2.NewScopeId().String(), ids2.NewProtectedResourceId().String(), "00000000-0000-0000-0000-000000000001"),
 			setupRepo: func(repo *prmocks.MockRepository) {
 				repo.EXPECT().SearchByIdIncludingDeleted(mock.Anything, mock.Anything).Return(aPRForEventHandlers(t, ids2.NewSubscriptionId()), false, nil)
 				repo.EXPECT().Save(mock.Anything, mock.Anything).Return(fmt.Errorf("db error"))

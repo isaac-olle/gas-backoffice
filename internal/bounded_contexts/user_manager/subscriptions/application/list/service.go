@@ -2,7 +2,7 @@ package list
 
 import (
 	"context"
-	sharedDomainServices "github.com/isaac-olle/gas-backoffice/internal/shared/domain_services"
+	sharedDomainServices "github.com/isaac-olle/gas-backoffice/internal/bounded_contexts/user_manager/domain_services"
 
 	"github.com/isaac-olle/gas-backoffice/internal/bounded_contexts/user_manager/subscriptions"
 	"github.com/isaac-olle/gas-backoffice/internal/shared/app_errors"

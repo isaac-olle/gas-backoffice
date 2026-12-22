@@ -16,7 +16,6 @@ import (
 	cakmocks "github.com/isaac-olle/gas-backoffice/internal/bounded_contexts/security/client_assertion_keys/domain_services/mocks"
 	"github.com/isaac-olle/gas-backoffice/internal/shared/app_errors"
 	"github.com/isaac-olle/gas-backoffice/internal/shared/domain/vo/ids"
-	sharedDomainServices "github.com/isaac-olle/gas-backoffice/internal/shared/domain_services"
 )
 
 func assertErrCode(t *testing.T, err error, code app_errors.ErrorCode) {
@@ -27,7 +26,7 @@ func assertErrCode(t *testing.T, err error, code app_errors.ErrorCode) {
 }
 
 func newService(repo *cakmocks.MockClientAssertionKeyRepository) *hard_delete.Service {
-	return hard_delete.NewService(domain_services.NewClientAssertionKeyFinder(repo), repo, sharedDomainServices.NewSubscriptionAuthorizer())
+	return hard_delete.NewService(domain_services.NewClientAssertionKeyFinder(repo), repo)
 }
 
 func TestHardDeleteClientAssertionKeyService_HappyPath(t *testing.T) {
@@ -42,7 +41,7 @@ func TestHardDeleteClientAssertionKeyService_HappyPath(t *testing.T) {
 		deletedId = id
 	}).Return(nil)
 
-	cmd := hard_delete.NewCommand(f.id.String(), f.clientId.String(), authorFor(t, f.subscriptionId))
+	cmd := hard_delete.NewCommand(f.id.String(), f.clientId.String(), f.subscriptionId)
 	require.NoError(t, newService(repo).HardDelete(context.Background(), cmd))
 
 	assert.Equal(t, f.id, deletedId, "repo must receive the correct ID for deletion")
@@ -60,21 +59,21 @@ func TestHardDeleteClientAssertionKeyService_ErrorCases(t *testing.T) {
 		{
 			name: "rejects invalid id",
 			buildCmd: func(f keyFixture) *hard_delete.Command {
-				return hard_delete.NewCommand("not-a-valid-uuid", f.clientId.String(), authorFor(t, f.subscriptionId))
+				return hard_delete.NewCommand("not-a-valid-uuid", f.clientId.String(), f.subscriptionId)
 			},
 			wantErrCode: client_assertion_keys.ErrClientAssertionKeyNotFound,
 		},
 		{
 			name: "rejects invalid client id",
 			buildCmd: func(f keyFixture) *hard_delete.Command {
-				return hard_delete.NewCommand(f.id.String(), "not-a-uuid", authorFor(t, f.subscriptionId))
+				return hard_delete.NewCommand(f.id.String(), "not-a-uuid", f.subscriptionId)
 			},
 			wantErrCode: client_assertion_keys.ErrInvalidOwnership,
 		},
 		{
 			name: "returns not found when key does not exist",
 			buildCmd: func(f keyFixture) *hard_delete.Command {
-				return hard_delete.NewCommand(f.id.String(), f.clientId.String(), authorFor(t, f.subscriptionId))
+				return hard_delete.NewCommand(f.id.String(), f.clientId.String(), f.subscriptionId)
 			},
 			setupRepo: func(_ *testing.T, repo *cakmocks.MockClientAssertionKeyRepository, f keyFixture) {
 				repo.EXPECT().SearchById(mock.Anything, f.id).Return(nil, nil)
@@ -84,7 +83,7 @@ func TestHardDeleteClientAssertionKeyService_ErrorCases(t *testing.T) {
 		{
 			name: "wraps repository search error",
 			buildCmd: func(f keyFixture) *hard_delete.Command {
-				return hard_delete.NewCommand(f.id.String(), f.clientId.String(), authorFor(t, f.subscriptionId))
+				return hard_delete.NewCommand(f.id.String(), f.clientId.String(), f.subscriptionId)
 			},
 			setupRepo: func(_ *testing.T, repo *cakmocks.MockClientAssertionKeyRepository, f keyFixture) {
 				repo.EXPECT().SearchById(mock.Anything, f.id).Return(nil, errors.New("db error"))
@@ -92,9 +91,9 @@ func TestHardDeleteClientAssertionKeyService_ErrorCases(t *testing.T) {
 			wantErrCode: client_assertion_keys.ErrClientAssertionKeyNotFound,
 		},
 		{
-			name: "returns forbidden when author lacks subscription access",
+			name: "returns forbidden when owner lacks subscription access",
 			buildCmd: func(f keyFixture) *hard_delete.Command {
-				return hard_delete.NewCommand(f.id.String(), f.clientId.String(), authorFor(t, ids.NewSubscriptionId()))
+				return hard_delete.NewCommand(f.id.String(), f.clientId.String(), ids.NewSubscriptionId())
 			},
 			setupRepo: func(t *testing.T, repo *cakmocks.MockClientAssertionKeyRepository, f keyFixture) {
 				repo.EXPECT().SearchById(mock.Anything, f.id).Return(aKey(t, f), nil)
@@ -104,7 +103,7 @@ func TestHardDeleteClientAssertionKeyService_ErrorCases(t *testing.T) {
 		{
 			name: "returns forbidden when the key belongs to a different client",
 			buildCmd: func(f keyFixture) *hard_delete.Command {
-				return hard_delete.NewCommand(f.id.String(), uuid.New().String(), authorFor(t, f.subscriptionId))
+				return hard_delete.NewCommand(f.id.String(), uuid.New().String(), f.subscriptionId)
 			},
 			setupRepo: func(t *testing.T, repo *cakmocks.MockClientAssertionKeyRepository, f keyFixture) {
 				repo.EXPECT().SearchById(mock.Anything, f.id).Return(aKey(t, f), nil)
@@ -114,7 +113,7 @@ func TestHardDeleteClientAssertionKeyService_ErrorCases(t *testing.T) {
 		{
 			name: "wraps repository hard delete error",
 			buildCmd: func(f keyFixture) *hard_delete.Command {
-				return hard_delete.NewCommand(f.id.String(), f.clientId.String(), authorFor(t, f.subscriptionId))
+				return hard_delete.NewCommand(f.id.String(), f.clientId.String(), f.subscriptionId)
 			},
 			setupRepo: func(t *testing.T, repo *cakmocks.MockClientAssertionKeyRepository, f keyFixture) {
 				repo.EXPECT().SearchById(mock.Anything, f.id).Return(aKey(t, f), nil)

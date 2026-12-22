@@ -1,7 +1,7 @@
 package modules
 
 import (
-	"context"
+	totalsInfra "github.com/isaac-olle/gas-backoffice/internal/bounded_contexts/audit/totals/infrastructure"
 	clientEventHandlers "github.com/isaac-olle/gas-backoffice/internal/bounded_contexts/backoffice/clients/application/_event_handlers"
 	clientAddAllowedGrantType "github.com/isaac-olle/gas-backoffice/internal/bounded_contexts/backoffice/clients/application/add_allowed_grant_type"
 	clientAddRedirectUri "github.com/isaac-olle/gas-backoffice/internal/bounded_contexts/backoffice/clients/application/add_redirect_uri"
@@ -46,18 +46,17 @@ import (
 	"github.com/isaac-olle/gas-backoffice/internal/shared/buses/query"
 	"github.com/isaac-olle/gas-backoffice/internal/shared/domain/vo"
 	"github.com/isaac-olle/gas-backoffice/internal/shared/domain/vo/ids"
-	sharedDomainServices "github.com/isaac-olle/gas-backoffice/internal/shared/domain_services"
 	"github.com/isaac-olle/gas-backoffice/internal/shared/events/backoffice"
 	"github.com/isaac-olle/gas-backoffice/internal/shared/events/security"
+	userManagerEvents "github.com/isaac-olle/gas-backoffice/internal/shared/events/user_manager"
 	"github.com/isaac-olle/gas-backoffice/internal/shared/persistance"
-	postgresInfra "github.com/isaac-olle/gas-backoffice/internal/shared/persistance/infrastructure"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
 func RegisterBackoffice(
-	pool *pgxpool.Pool, totalsRepository *postgresInfra.TotalsRepository, cmdBus command.Bus, qryBus query.Bus, evtBus event2.Bus,
+	pool *pgxpool.Pool, totalsRepository *totalsInfra.TotalsRepository, cmdBus command.Bus, qryBus query.Bus, evtBus event2.Bus,
 	subscriberRegistry event2.SubscriberRegistry, encrypter persistance.Encrypter, uow persistance.UnitOfWork,
-	backofficeProtectedResourceId string,
+	backofficeProtectedResourceId string, gasSubscription ids.SubscriptionId,
 ) {
 	clientTotals := clientInfra.NewPostgresTotalsRepository(totalsRepository)
 	prTotals := prInfra.NewPostgresTotalsRepository(totalsRepository)
@@ -79,38 +78,32 @@ func RegisterBackoffice(
 	scopeDuplicateChecker := scopeDomainServices.NewDuplicateNameChecker(scopeRepo)
 
 	// clients
-	subscriptionAuthorizer := sharedDomainServices.NewSubscriptionAuthorizer()
 	clientCreator := clientCreate.NewService(clientDuplicateChecker, clientRepo, evtBus)
 	cmdBus.Register(clientCreate.CommandType, clientCreate.NewCommandHandler(clientCreator))
-	cmdBus.Register(clientCreateForPR.CommandType, clientCreateForPR.NewCommandHandler(clientCreateForPR.NewService(clientCreator,
-		func(ctx context.Context) (ids.SubscriptionId, error) {
-			return scopeRepo.LockCatalog(ctx, backofficeProtectedResourceId)
-		},
-	)))
+	cmdBus.Register(clientCreateForPR.CommandType, clientCreateForPR.NewCommandHandler(clientCreateForPR.NewService(clientCreator, gasSubscription)))
 	managementScopes := []string{
 		vo.ScopeClientsCreate, vo.ScopeClientsRead, vo.ScopeClientsDelete,
 		vo.ScopeScopesCreate, vo.ScopeScopesRead, vo.ScopeScopesDelete,
 		vo.ScopeScopesAddAllowedClient, vo.ScopeScopesRemoveAllowedClient,
 	}
 	cmdBus.Register(scopeProvision.CommandType, scopeProvision.NewCommandHandler(
-		scopeProvision.NewService(scopeRepo, evtBus, backofficeProtectedResourceId, managementScopes, scopeRepo.LockCatalog),
+		scopeProvision.NewService(scopeRepo, evtBus, backofficeProtectedResourceId, managementScopes),
 	))
-	cmdBus.Register(clientAddAllowedGrantType.CommandType, clientAddAllowedGrantType.NewCommandHandler(clientAddAllowedGrantType.NewService(clientFinder, clientRepo, evtBus, subscriptionAuthorizer)))
+	cmdBus.Register(clientAddAllowedGrantType.CommandType, clientAddAllowedGrantType.NewCommandHandler(clientAddAllowedGrantType.NewService(clientFinder, clientRepo, evtBus)))
 	cmdBus.Register(clientRemoveAllowedGrantType.CommandType,
 		clientRemoveAllowedGrantType.NewCommandHandler(clientRemoveAllowedGrantType.NewService(clientFinder,
 			clientRepo,
-			evtBus,
-			subscriptionAuthorizer)))
-	cmdBus.Register(clientAddRedirectUri.CommandType, clientAddRedirectUri.NewCommandHandler(clientAddRedirectUri.NewService(clientFinder, clientRepo, evtBus, subscriptionAuthorizer)))
-	cmdBus.Register(clientSoftDelete.CommandType, clientSoftDelete.NewCommandHandler(clientSoftDelete.NewService(clientFinder, clientRepo, evtBus, subscriptionAuthorizer)))
-	cmdBus.Register(clientHardDelete.CommandType, clientHardDelete.NewCommandHandler(clientHardDelete.NewService(clientFinder, clientRepo, evtBus, subscriptionAuthorizer)))
+			evtBus)))
+	cmdBus.Register(clientAddRedirectUri.CommandType, clientAddRedirectUri.NewCommandHandler(clientAddRedirectUri.NewService(clientFinder, clientRepo, evtBus)))
+	cmdBus.Register(clientSoftDelete.CommandType, clientSoftDelete.NewCommandHandler(clientSoftDelete.NewService(clientFinder, clientRepo, evtBus)))
+	cmdBus.Register(clientHardDelete.CommandType, clientHardDelete.NewCommandHandler(clientHardDelete.NewService(clientFinder, clientRepo, evtBus)))
 
 	// protected resources
 	cmdBus.Register(prCreate.CommandType, prCreate.NewCommandHandler(prCreate.NewService(prDuplicateChecker, prRepo, evtBus)))
-	cmdBus.Register(prUpdateName.CommandType, prUpdateName.NewCommandHandler(prUpdateName.NewService(prFinder, prDuplicateChecker, prRepo, evtBus, subscriptionAuthorizer)))
-	cmdBus.Register(prUpdateURL.CommandType, prUpdateURL.NewCommandHandler(prUpdateURL.NewService(prFinder, prRepo, evtBus, subscriptionAuthorizer)))
-	cmdBus.Register(prSoftDelete.CommandType, prSoftDelete.NewCommandHandler(prSoftDelete.NewService(prFinder, prRepo, evtBus, subscriptionAuthorizer)))
-	cmdBus.Register(prHardDelete.CommandType, prHardDelete.NewCommandHandler(prHardDelete.NewService(prFinder, prRepo, evtBus, subscriptionAuthorizer)))
+	cmdBus.Register(prUpdateName.CommandType, prUpdateName.NewCommandHandler(prUpdateName.NewService(prFinder, prDuplicateChecker, prRepo, evtBus)))
+	cmdBus.Register(prUpdateURL.CommandType, prUpdateURL.NewCommandHandler(prUpdateURL.NewService(prFinder, prRepo, evtBus)))
+	cmdBus.Register(prSoftDelete.CommandType, prSoftDelete.NewCommandHandler(prSoftDelete.NewService(prFinder, prRepo, evtBus)))
+	cmdBus.Register(prHardDelete.CommandType, prHardDelete.NewCommandHandler(prHardDelete.NewService(prFinder, prRepo, evtBus)))
 
 	// scopes
 	cmdBus.Register(scopeCreate.CommandType, scopeCreate.NewCommandHandler(scopeCreate.NewService(scopeDuplicateChecker, scopeRepo, evtBus)))
@@ -118,46 +111,31 @@ func RegisterBackoffice(
 		scopeAddAllowedClient.NewCommandHandler(scopeAddAllowedClient.NewService(scopeFinder,
 			scopeRepo,
 			evtBus,
-			clientProjectionFinder,
-			subscriptionAuthorizer)))
+			clientProjectionFinder)))
 	cmdBus.Register(scopeRemoveAllowedClient.CommandType,
 		scopeRemoveAllowedClient.NewCommandHandler(scopeRemoveAllowedClient.NewService(scopeFinder,
 			scopeRepo,
 			evtBus,
-			clientProjectionFinder,
-			subscriptionAuthorizer)))
-	cmdBus.Register(scopeSoftDelete.CommandType, scopeSoftDelete.NewCommandHandler(scopeSoftDelete.NewService(scopeFinder, scopeRepo, evtBus, subscriptionAuthorizer)))
-	cmdBus.Register(scopeHardDelete.CommandType, scopeHardDelete.NewCommandHandler(scopeHardDelete.NewService(scopeFinder, scopeRepo, evtBus, subscriptionAuthorizer)))
-	cmdBus.Register(scopeEnable.CommandType, scopeEnable.NewCommandHandler(scopeEnable.NewService(scopeFinder, scopeRepo, evtBus, subscriptionAuthorizer)))
-	cmdBus.Register(scopeDisable.CommandType, scopeDisable.NewCommandHandler(scopeDisable.NewService(scopeFinder, scopeRepo, evtBus, subscriptionAuthorizer)))
+			clientProjectionFinder)))
+	cmdBus.Register(scopeSoftDelete.CommandType, scopeSoftDelete.NewCommandHandler(scopeSoftDelete.NewService(scopeFinder, scopeRepo, evtBus)))
+	cmdBus.Register(scopeHardDelete.CommandType, scopeHardDelete.NewCommandHandler(scopeHardDelete.NewService(scopeFinder, scopeRepo, evtBus)))
+	cmdBus.Register(scopeEnable.CommandType, scopeEnable.NewCommandHandler(scopeEnable.NewService(scopeFinder, scopeRepo, evtBus)))
+	cmdBus.Register(scopeDisable.CommandType, scopeDisable.NewCommandHandler(scopeDisable.NewService(scopeFinder, scopeRepo, evtBus)))
 
 	// identity providers
 	cmdBus.Register(idpCreate.CommandType, idpCreate.NewCommandHandler(idpCreate.NewService(idpRepo, evtBus, encrypter)))
 
 	// get queries
-	qryBus.Register(prGet.QueryType, prGet.NewQueryHandler(prGet.NewService(prFinder, subscriptionAuthorizer)))
-	scopeReader := scopeGet.NewService(scopeFinder, subscriptionAuthorizer).WithMachineAccess(
-		func(ctx context.Context, client ids.ClientId, resource ids.ProtectedResourceId) (bool, error) {
-			return scopeRepo.CanReadAsManager(ctx, backofficeProtectedResourceId, client, resource)
-		},
-	)
+	qryBus.Register(prGet.QueryType, prGet.NewQueryHandler(prGet.NewService(prFinder)))
+	scopeReader := scopeGet.NewService(scopeFinder)
 	qryBus.Register(scopeGet.QueryType, scopeGet.NewQueryHandler(scopeReader))
-	qryBus.Register(clientGet.QueryType, clientGet.NewQueryHandler(clientGet.NewService(clientFinder, subscriptionAuthorizer)))
+	qryBus.Register(clientGet.QueryType, clientGet.NewQueryHandler(clientGet.NewService(clientFinder)))
 	qryBus.Register(prCheckOwnership.QueryType, prCheckOwnership.NewQueryHandler(prCheckOwnership.NewService(prFinder)))
 	qryBus.Register(idpGet.QueryType, idpGet.NewQueryHandler(idpGet.NewService(idpFinder)))
-	qryBus.Register(prList.QueryType, prList.NewQueryHandler(prList.NewService(prRepo, subscriptionAuthorizer, prTotals)))
-	qryBus.Register(clientList.QueryType, clientList.NewQueryHandler(clientList.NewService(clientRepo, subscriptionAuthorizer, clientTotals)))
+	qryBus.Register(prList.QueryType, prList.NewQueryHandler(prList.NewService(prRepo, prTotals)))
+	qryBus.Register(clientList.QueryType, clientList.NewQueryHandler(clientList.NewService(clientRepo, clientTotals)))
 
 	// event handlers
-	RegisterInMemorySubscriber(subscriberRegistry, event2.NewInMemorySubscriber[backoffice.ClientCreated](
-		"increment-client-totals", clientEventHandlers.NewIncrementClientTotalsOnClientCreated(clientTotals, uow).Handle))
-	RegisterInMemorySubscriber(subscriberRegistry, event2.NewInMemorySubscriber[backoffice.ClientDeleted](
-		"decrement-client-totals", clientEventHandlers.NewDecrementClientTotalsOnClientDeleted(clientTotals, uow).Handle))
-
-	RegisterInMemorySubscriber(subscriberRegistry, event2.NewInMemorySubscriber[backoffice.ProtectedResourceCreated](
-		"increment-protected-resource-totals", prEventHandlers.NewIncrementProtectedResourceTotalsOnProtectedResourceCreated(prTotals, uow).Handle))
-	RegisterInMemorySubscriber(subscriberRegistry, event2.NewInMemorySubscriber[backoffice.ProtectedResourceDeleted](
-		"decrement-protected-resource-totals", prEventHandlers.NewDecrementProtectedResourceTotalsOnProtectedResourceDeleted(prTotals, uow).Handle))
 
 	addKeyHandler := clientEventHandlers.NewAddKeyOnClientAssertionKeyCreatedEventHandler(clientRepo)
 	addSecretHandler := clientEventHandlers.NewAddSecretOnClientSecretCreatedEventHandler(clientRepo)
@@ -178,7 +156,7 @@ func RegisterBackoffice(
 	RegisterInMemorySubscriber(subscriberRegistry, event2.NewInMemorySubscriber[backoffice.ScopeDeleted]("remove-scope-from-resource", removeScopeIdOnScopeDeleted.Handle))
 	RegisterInMemorySubscriber(subscriberRegistry, event2.NewInMemorySubscriber[backoffice.ClientDeleted]("remove-client-from-scopes", removeClientFromScopesOnClientDeleted.Handle))
 	RegisterInMemorySubscriber(subscriberRegistry, event2.NewInMemorySubscriber[backoffice.ProtectedResourceDeleted]("delete-resource-scopes", deleteScopesOnPRDeleted.Handle))
-	RegisterInMemorySubscriber(subscriberRegistry, event2.NewInMemorySubscriber[backoffice.SubscriptionDeleted]("delete-subscription-clients", deleteClientsOnSubscriptionDeleted.Handle))
-	RegisterInMemorySubscriber(subscriberRegistry, event2.NewInMemorySubscriber[backoffice.SubscriptionDeleted]("delete-subscription-resources", deleteResourcesOnSubscriptionDeleted.Handle))
+	RegisterInMemorySubscriber(subscriberRegistry, event2.NewInMemorySubscriber[userManagerEvents.SubscriptionDeleted]("delete-subscription-clients", deleteClientsOnSubscriptionDeleted.Handle))
+	RegisterInMemorySubscriber(subscriberRegistry, event2.NewInMemorySubscriber[userManagerEvents.SubscriptionDeleted]("delete-subscription-resources", deleteResourcesOnSubscriptionDeleted.Handle))
 
 }

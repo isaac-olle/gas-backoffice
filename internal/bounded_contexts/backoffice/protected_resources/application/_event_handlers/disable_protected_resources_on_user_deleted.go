@@ -7,7 +7,7 @@ import (
 	"github.com/isaac-olle/gas-backoffice/internal/shared/app_errors"
 	"github.com/isaac-olle/gas-backoffice/internal/shared/buses/event"
 	"github.com/isaac-olle/gas-backoffice/internal/shared/domain/criteria"
-	backofficeevents "github.com/isaac-olle/gas-backoffice/internal/shared/events/backoffice"
+	userManagerEvents "github.com/isaac-olle/gas-backoffice/internal/shared/events/user_manager"
 )
 
 // DisableProtectedResourcesOnUserDeletedEventHandler disables (does not
@@ -22,7 +22,7 @@ func NewDisableProtectedResourcesOnUserDeletedEventHandler(repository protected_
 	return &DisableProtectedResourcesOnUserDeletedEventHandler{repository: repository, eventBus: eventBus}
 }
 
-func (h *DisableProtectedResourcesOnUserDeletedEventHandler) Handle(ctx context.Context, evt backofficeevents.UserDeleted) error {
+func (h *DisableProtectedResourcesOnUserDeletedEventHandler) Handle(ctx context.Context, evt userManagerEvents.UserDeleted) error {
 	userId := evt.AggregateID()
 
 	affectedPRs, err := h.repository.Matching(ctx, criteria.Criteria{

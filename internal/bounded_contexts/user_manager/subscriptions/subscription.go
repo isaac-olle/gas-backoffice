@@ -5,7 +5,7 @@ import (
 	"github.com/isaac-olle/gas-backoffice/internal/shared/domain/aggregate"
 	"github.com/isaac-olle/gas-backoffice/internal/shared/domain/vo"
 	"github.com/isaac-olle/gas-backoffice/internal/shared/domain/vo/ids"
-	"github.com/isaac-olle/gas-backoffice/internal/shared/events/backoffice"
+	userManagerEvents "github.com/isaac-olle/gas-backoffice/internal/shared/events/user_manager"
 )
 
 var subscriptionAggregateName aggregate.Name = aggregate.Name("backoffice.subscription")
@@ -25,7 +25,7 @@ func NewSubscription(id ids.SubscriptionId, name string, ownerId ids.UserId, isS
 		return nil, app_errors.BadRequestError(ErrInvalidSubscriptionName)
 	}
 	s := &Subscription{Root: aggregate.NewRoot(subscriptionAggregateName), id: id, name: name, ownerId: ownerId, isSystem: isSystem, members: make(map[ids.UserId]vo.SubscriptionRole), version: 1}
-	s.Record(backoffice.NewSubscriptionCreated(id.String(), name, ownerId.String()))
+	s.Record(userManagerEvents.NewSubscriptionCreated(id.String(), name, ownerId.String()))
 	return s, nil
 }
 
@@ -36,7 +36,7 @@ func (s *Subscription) Delete() error {
 		return app_errors.ForbiddenError(ErrSystemResource).
 			WithDescription("subscription is a system resource and cannot be deleted")
 	}
-	s.Record(backoffice.NewSubscriptionDeleted(s.id.String()))
+	s.Record(userManagerEvents.NewSubscriptionDeleted(s.id.String()))
 	return nil
 }
 
@@ -81,7 +81,7 @@ func (s *Subscription) AddMember(userId ids.UserId, role vo.SubscriptionRole) {
 		return
 	}
 	s.members[userId] = role
-	s.Record(backoffice.NewSubscriptionMemberAdded(s.id.String(), userId.String(), role.String()))
+	s.Record(userManagerEvents.NewSubscriptionMemberAdded(s.id.String(), userId.String(), role.String()))
 }
 
 func (s *Subscription) RemoveMember(userId ids.UserId) {
@@ -89,7 +89,7 @@ func (s *Subscription) RemoveMember(userId ids.UserId) {
 		return
 	}
 	delete(s.members, userId)
-	s.Record(backoffice.NewSubscriptionMemberRemoved(s.id.String(), userId.String()))
+	s.Record(userManagerEvents.NewSubscriptionMemberRemoved(s.id.String(), userId.String()))
 }
 
 func (s *Subscription) HasMember(userId ids.UserId) bool {

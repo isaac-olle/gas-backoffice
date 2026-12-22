@@ -22,7 +22,6 @@ import (
 	"github.com/isaac-olle/gas-backoffice/internal/shared/buses/command"
 	event2 "github.com/isaac-olle/gas-backoffice/internal/shared/buses/event"
 	"github.com/isaac-olle/gas-backoffice/internal/shared/buses/query"
-	sharedDomainServices "github.com/isaac-olle/gas-backoffice/internal/shared/domain_services"
 	backofficeEvents "github.com/isaac-olle/gas-backoffice/internal/shared/events/backoffice"
 	"github.com/isaac-olle/gas-backoffice/internal/shared/persistance"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -43,7 +42,6 @@ func RegisterSecurity(
 	clientSecretRepo := clientSecretInfra.NewPostgresClientSecretRepository(pool)
 
 	clientFinder := infrastructure.NewClientProjectionRepository(pool)
-	subscriptionAuthorizer := sharedDomainServices.NewSubscriptionAuthorizer()
 
 	keyPairFinder := keyPairDomainServices.NewKeyPairFinder(keyPairRepo)
 
@@ -53,20 +51,17 @@ func RegisterSecurity(
 	cmdBus.Register(clientAssertionKeyCreate.CommandType,
 		clientAssertionKeyCreate.NewCommandHandler(clientAssertionKeyCreate.NewService(clientFinder,
 			clientAssertionKeyRepo,
-			evtBus,
-			subscriptionAuthorizer)))
+			evtBus)))
 	cmdBus.Register(clientAssertionKeyHardDelete.CommandType,
 		clientAssertionKeyHardDelete.NewCommandHandler(clientAssertionKeyHardDelete.NewService(clientAssertionKeyFinder,
-			clientAssertionKeyRepo,
-			subscriptionAuthorizer)))
+			clientAssertionKeyRepo)))
 	clientSecretHasher := clientSecretInfra.NewArgon2SecretHasher()
 	cmdBus.Register(clientSecretCreate.CommandType,
 		clientSecretCreate.NewCommandHandler(clientSecretCreate.NewService(clientFinder,
 			clientSecretRepo,
 			clientSecretHasher,
-			evtBus,
-			subscriptionAuthorizer)))
-	cmdBus.Register(clientSecretHardDelete.CommandType, clientSecretHardDelete.NewCommandHandler(clientSecretHardDelete.NewService(clientSecretRepo, subscriptionAuthorizer)))
+			evtBus)))
+	cmdBus.Register(clientSecretHardDelete.CommandType, clientSecretHardDelete.NewCommandHandler(clientSecretHardDelete.NewService(clientSecretRepo)))
 
 	clientSecretVerifier := clientSecretInfra.NewArgon2SecretVerifier(clientSecretRepo)
 	qryBus.Register(clientSecretVerify.QueryType, clientSecretVerify.NewQueryHandler(clientSecretVerify.NewService(clientSecretVerifier)))

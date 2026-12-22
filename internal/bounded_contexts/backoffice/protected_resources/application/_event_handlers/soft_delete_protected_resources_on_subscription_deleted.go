@@ -9,7 +9,7 @@ import (
 	"github.com/isaac-olle/gas-backoffice/internal/shared/buses/event"
 	"github.com/isaac-olle/gas-backoffice/internal/shared/domain/criteria"
 	"github.com/isaac-olle/gas-backoffice/internal/shared/domain/vo/ids"
-	"github.com/isaac-olle/gas-backoffice/internal/shared/events/backoffice"
+	userManagerEvents "github.com/isaac-olle/gas-backoffice/internal/shared/events/user_manager"
 	"github.com/isaac-olle/gas-backoffice/internal/shared/persistance"
 )
 
@@ -22,7 +22,7 @@ func NewSoftDeleteProtectedResourcesOnSubscriptionDeletedEventHandler(repository
 	return &SoftDeleteProtectedResourcesOnSubscriptionDeletedEventHandler{repository: repository, eventBus: eventBus}
 }
 
-func (h *SoftDeleteProtectedResourcesOnSubscriptionDeletedEventHandler) Handle(ctx context.Context, evt backoffice.SubscriptionDeleted) error {
+func (h *SoftDeleteProtectedResourcesOnSubscriptionDeletedEventHandler) Handle(ctx context.Context, evt userManagerEvents.SubscriptionDeleted) error {
 	ownerID, err := ids.NewSubscriptionIdFromString(evt.AggregateID())
 	if err != nil {
 		return app_errors.BadRequestError(protected_resources.ErrProtectedResourceNotFound).WithCause(err, false)

@@ -14,7 +14,7 @@ import (
 	eventpg "github.com/isaac-olle/gas-backoffice/internal/shared/buses/event/infrastructure/persistance"
 	"github.com/isaac-olle/gas-backoffice/internal/shared/domain/vo"
 	"github.com/isaac-olle/gas-backoffice/internal/shared/domain/vo/ids"
-	"github.com/isaac-olle/gas-backoffice/internal/shared/events/backoffice"
+	userManagerEvents "github.com/isaac-olle/gas-backoffice/internal/shared/events/user_manager"
 	"github.com/isaac-olle/gas-backoffice/internal/shared/logger"
 	pg "github.com/isaac-olle/gas-backoffice/internal/shared/persistance/infrastructure"
 	"github.com/isaac-olle/gas-backoffice/test/integrationtest"
@@ -29,15 +29,15 @@ func TestIntegrationFailedEventsPullsEachSubscriberInFailureOrder(t *testing.T) 
 	ctx := pg.ContextWithTx(t.Context(), tx)
 
 	builders := event.NewBuilderRegistry()
-	builders.Register(backoffice.SubscriptionMemberRemovedType, backoffice.NewSubscriptionMemberRemovedBuilder())
+	builders.Register(userManagerEvents.SubscriptionMemberRemovedType, userManagerEvents.NewSubscriptionMemberRemovedBuilder())
 	repo := eventpg.NewPostgresFailedEventsRepository(pool, builders)
 	authorID := ids.NewUserId()
-	raw := backoffice.NewSubscriptionMemberRemoved(ids.NewSubscriptionId().String(), ids.NewUserId().String()).Primitives()
-	raw.AuthorId = authorID.String()
-	raw.AuthorRole = vo.SystemAdministratorRole.String()
+	raw := userManagerEvents.NewSubscriptionMemberRemoved(ids.NewSubscriptionId().String(), ids.NewUserId().String()).Primitives()
 	evt, err := builders.Build(raw)
 	require.NoError(t, err)
 
+	// The author the event was published with travels in the delivery context, not in the event.
+	ctx = vo.WithAuthor(ctx, &vo.UserAuthor{Id: authorID, Role: vo.SystemAdministratorRole})
 	cause := errors.New("subscriber failed")
 	require.NoError(t, repo.RecordFailure(ctx, evt, "a-later", cause))
 	require.NoError(t, repo.RecordFailure(ctx, evt, "z-earlier", cause))
@@ -81,14 +81,14 @@ func TestIntegrationFailedEventsReplayDrainsQueueAndDefersNewFailures(t *testing
 	t.Cleanup(func() { _ = tx.Rollback(context.Background()) })
 	ctx := pg.ContextWithTx(t.Context(), tx)
 	builders := event.NewBuilderRegistry()
-	builders.Register(backoffice.SubscriptionMemberRemovedType, backoffice.NewSubscriptionMemberRemovedBuilder())
+	builders.Register(userManagerEvents.SubscriptionMemberRemovedType, userManagerEvents.NewSubscriptionMemberRemovedBuilder())
 	repo := eventpg.NewPostgresFailedEventsRepository(pool, builders)
 	registry := infrastructure.NewInMemorySubscriberRegistry()
-	first := backoffice.NewSubscriptionMemberRemoved(ids.NewSubscriptionId().String(), ids.NewUserId().String())
-	second := backoffice.NewSubscriptionMemberRemoved(ids.NewSubscriptionId().String(), ids.NewUserId().String())
+	first := userManagerEvents.NewSubscriptionMemberRemoved(ids.NewSubscriptionId().String(), ids.NewUserId().String())
+	second := userManagerEvents.NewSubscriptionMemberRemoved(ids.NewSubscriptionId().String(), ids.NewUserId().String())
 	handlerErr := errors.New("first delivery failed again")
 	var scheduled []string
-	require.NoError(t, registry.Register(event.NewInMemorySubscriber("first", func(_ context.Context, evt backoffice.SubscriptionMemberRemoved) error {
+	require.NoError(t, registry.Register(event.NewInMemorySubscriber("first", func(_ context.Context, evt userManagerEvents.SubscriptionMemberRemoved) error {
 		require.Equal(t, first.Id(), evt.Id())
 		scheduled = append(scheduled, "first")
 		if len(scheduled) == 1 {
@@ -96,7 +96,7 @@ func TestIntegrationFailedEventsReplayDrainsQueueAndDefersNewFailures(t *testing
 		}
 		return nil
 	})))
-	require.NoError(t, registry.Register(event.NewInMemorySubscriber("second", func(_ context.Context, evt backoffice.SubscriptionMemberRemoved) error {
+	require.NoError(t, registry.Register(event.NewInMemorySubscriber("second", func(_ context.Context, evt userManagerEvents.SubscriptionMemberRemoved) error {
 		require.Equal(t, second.Id(), evt.Id())
 		scheduled = append(scheduled, "second")
 		return nil

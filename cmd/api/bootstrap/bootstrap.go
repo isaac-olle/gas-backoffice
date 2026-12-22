@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	totalsInfra "github.com/isaac-olle/gas-backoffice/internal/bounded_contexts/audit/totals/infrastructure"
 	"os"
 	"os/signal"
 	"strconv"
@@ -13,10 +14,16 @@ import (
 	"github.com/isaac-olle/gas-backoffice/cmd/api/bootstrap/modules"
 	"github.com/isaac-olle/gas-backoffice/config"
 	"github.com/isaac-olle/gas-backoffice/internal/server"
-	"github.com/isaac-olle/gas-backoffice/internal/server/middlewares"
-	"github.com/isaac-olle/gas-backoffice/internal/server/middlewares/authentication"
-	"github.com/isaac-olle/gas-backoffice/internal/server/middlewares/authentication/authenticators"
-	"github.com/isaac-olle/gas-backoffice/internal/server/route_providers"
+	audit "github.com/isaac-olle/gas-backoffice/internal/server/audit"
+	auditMiddleware "github.com/isaac-olle/gas-backoffice/internal/server/audit/middleware"
+	backofficeRoutes "github.com/isaac-olle/gas-backoffice/internal/server/backoffice"
+	backofficeMiddleware "github.com/isaac-olle/gas-backoffice/internal/server/backoffice/middleware"
+	protocolRoutes "github.com/isaac-olle/gas-backoffice/internal/server/protocol"
+	seedRoutes "github.com/isaac-olle/gas-backoffice/internal/server/seed"
+	"github.com/isaac-olle/gas-backoffice/internal/server/shared/middlewares"
+	"github.com/isaac-olle/gas-backoffice/internal/server/shared/middlewares/authentication"
+	userManagerRoutes "github.com/isaac-olle/gas-backoffice/internal/server/user_manager"
+	userManagerMiddleware "github.com/isaac-olle/gas-backoffice/internal/server/user_manager/middleware"
 	"github.com/isaac-olle/gas-backoffice/internal/shared/app_errors"
 	"github.com/isaac-olle/gas-backoffice/internal/shared/app_errors/error_managers"
 	"github.com/isaac-olle/gas-backoffice/internal/shared/app_errors/error_presenters"
@@ -30,6 +37,7 @@ import (
 	eventPersistance "github.com/isaac-olle/gas-backoffice/internal/shared/buses/event/infrastructure/persistance"
 	"github.com/isaac-olle/gas-backoffice/internal/shared/buses/query"
 	queryInfra "github.com/isaac-olle/gas-backoffice/internal/shared/buses/query/infrastructure"
+	"github.com/isaac-olle/gas-backoffice/internal/shared/domain/vo/ids"
 	graceful "github.com/isaac-olle/gas-backoffice/internal/shared/graceful_shutdown"
 	"github.com/isaac-olle/gas-backoffice/internal/shared/logger"
 	persistanceInfra "github.com/isaac-olle/gas-backoffice/internal/shared/persistance/infrastructure"
@@ -114,7 +122,7 @@ func registerModules(cfg *config.Config, postgresPool *pgxpool.Pool, log logger.
 	commandExecutor := commandInfra.NewCommandExecutor(cmdBus, uow)
 	qryBus := queryInfra.NewQueryBus()
 
-	totalsRepository := persistanceInfra.NewTotalsRepository(postgresPool)
+	totalsRepository := totalsInfra.NewTotalsRepository(postgresPool)
 	modules.RegisterAudit(postgresPool, totalsRepository, commands, qryBus, subscribers, uow, log)
 
 	encrypter, err := persistanceInfra.NewAESEncrypter(cfg.Security.EncryptionKey)
@@ -130,9 +138,9 @@ func registerModules(cfg *config.Config, postgresPool *pgxpool.Pool, log logger.
 		encrypter,
 		uow,
 	)
-	tokenEndpoint := cfg.Protocol.URL + "/oidc/token"
-	authorizeEndpoint := cfg.Protocol.URL + "/oidc/authorize"
-	jwksEndpoint := cfg.Protocol.URL + "/oidc/jwks"
+	tokenEndpoint := cfg.Protocol.URL + "/v1/oauth2/token"
+	authorizeEndpoint := cfg.Protocol.URL + "/v1/oauth2/authorize"
+	jwksEndpoint := cfg.Protocol.URL + "/v1/oauth2/jwks"
 	sessionResolver := modules.RegisterUserManager(
 		postgresPool,
 		totalsRepository,
@@ -146,12 +154,18 @@ func registerModules(cfg *config.Config, postgresPool *pgxpool.Pool, log logger.
 		cfg.Backoffice.ProtectedResourceId,
 		cfg.UserManager.BackofficeClientRedirectUri,
 		cfg.UserManager.BackofficeClientSecret,
+		cfg.UserManager.URL,
 		tokenEndpoint,
 		authorizeEndpoint,
 		jwksEndpoint,
 	)
+	// The seed creates this subscription; the client of every new protected resource is registered in it.
+	gasSubscription, err := ids.NewSubscriptionIdFromString(cfg.Backoffice.GasSubscriptionId)
+	if err != nil {
+		return registeredModules{}, fmt.Errorf("invalid backoffice.gas_subscription_id: %w", err)
+	}
 	modules.RegisterBackoffice(postgresPool, totalsRepository, cmdBus, qryBus, outboxBus, subscribers, encrypter, uow,
-		cfg.Backoffice.ProtectedResourceId)
+		cfg.Backoffice.ProtectedResourceId, gasSubscription)
 	modules.RegisterSecurity(
 		postgresPool,
 		cmdBus,
@@ -167,11 +181,24 @@ func registerModules(cfg *config.Config, postgresPool *pgxpool.Pool, log logger.
 		error_managers.NewPostgresErrorManager(commands),
 	}
 	hm := middlewares.NewHandlerMiddleware()
+	// Each bounded context defines its authentication rules in its own middleware; they all delegate
+	// to the shared JWT authenticator.
 	jwtAuthenticator := authentication.JWTAuthenticator{}
-	userVerifier := authenticators.NewUserManager(qryBus)
-	backofficeVerifier := authenticators.NewBackoffice(qryBus, cfg.Backoffice.ProtectedResourceId)
-	userAccess := authentication.NewUserManager(jwtAuthenticator, userVerifier, cfg.Server.AllowedOrigins, cfg.Server.CookieOrigins)
-	backofficeAccess := authentication.NewBackoffice(jwtAuthenticator, backofficeVerifier, userAccess)
+	userManagerClient, err := ids.NewClientIdFromString(cfg.UserManager.BackofficeClientId)
+	if err != nil {
+		return registeredModules{}, fmt.Errorf("invalid user_manager.backoffice_client_id: %w", err)
+	}
+	userAccess := userManagerMiddleware.NewAuthentication(jwtAuthenticator, qryBus, cfg.Server.AllowedOrigins, cfg.Server.CookieOrigins)
+	backofficeAccess := backofficeMiddleware.NewAuthentication(jwtAuthenticator, qryBus, backofficeMiddleware.AuthenticationRules{
+		ProtectedResourceId: cfg.Backoffice.ProtectedResourceId,
+		URL:                 cfg.Backoffice.URL,
+		Subscription:        gasSubscription,
+	})
+	auditAccess := auditMiddleware.NewAuthentication(jwtAuthenticator, qryBus, auditMiddleware.AuthenticationRules{
+		ProtectedResourceId: cfg.Audit.ProtectedResourceId,
+		URL:                 cfg.Audit.URL,
+		Client:              userManagerClient,
+	})
 
 	return registeredModules{
 		outbox:        outboxRepo,
@@ -181,11 +208,11 @@ func registerModules(cfg *config.Config, postgresPool *pgxpool.Pool, log logger.
 		queries:       qryBus,
 		errorManagers: managers,
 		routes: []server.RouteProvider{
-			route_providers.NewUserManager(hm, qryBus, commandExecutor, userAccess, sessionResolver, cfg.Server.AllowedOrigins, cfg.Server.CookieOrigins),
-			route_providers.NewBackoffice(hm, qryBus, commandExecutor, backofficeAccess),
-			route_providers.NewAudit(hm, qryBus, userAccess),
-			route_providers.NewProtocol(hm, authorizeService, tokenService, authClientService, jwksService, createSessionService, managers...),
-			route_providers.NewSeed(postgresPool, commandExecutor, cfg.UserManager.SeedToken),
+			userManagerRoutes.NewRouteProvider(hm, qryBus, commandExecutor, userAccess, sessionResolver, cfg.Server.AllowedOrigins, cfg.Server.CookieOrigins),
+			backofficeRoutes.NewRouteProvider(hm, qryBus, commandExecutor, backofficeAccess),
+			audit.NewRouteProvider(hm, qryBus, auditAccess),
+			protocolRoutes.NewRouteProvider(hm, authorizeService, tokenService, authClientService, jwksService, createSessionService, managers...),
+			seedRoutes.NewRouteProvider(postgresPool, commandExecutor, cfg.UserManager.SeedToken),
 		},
 	}, nil
 }

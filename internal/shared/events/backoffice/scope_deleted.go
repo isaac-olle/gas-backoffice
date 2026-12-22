@@ -9,19 +9,21 @@ const ScopeDeletedType event.Type = "backoffice.scope.deleted"
 
 type ScopeDeleted struct {
 	ProtectedResourceId string
+	SubscriptionId      string
 	event.BaseEvent
 }
 
 func (e ScopeDeleted) Type() event.Type { return ScopeDeletedType }
 
-func NewScopeDeleted(aggregateId, protectedResourceId string) ScopeDeleted {
+func NewScopeDeleted(aggregateId, protectedResourceId, subscriptionId string) ScopeDeleted {
 	return ScopeDeleted{
 		ProtectedResourceId: protectedResourceId,
+		SubscriptionId:      subscriptionId,
 		BaseEvent: event.NewEvent(
 			aggregateId,
 			ScopeDeletedType,
 			false,
-			map[string]any{"protected_resource_id": protectedResourceId},
+			map[string]any{"protected_resource_id": protectedResourceId, "subscription_id": subscriptionId},
 			aggregate.Scope,
 		),
 	}

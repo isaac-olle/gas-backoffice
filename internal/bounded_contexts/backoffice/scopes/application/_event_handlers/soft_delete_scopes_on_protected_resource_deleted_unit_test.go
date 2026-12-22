@@ -30,7 +30,7 @@ func TestSoftDeleteScopesOnProtectedResourceDeleted(t *testing.T) {
 			name: "soft deletes every scope of the deleted protected resource",
 			setup: func(t *testing.T, repo *scopemocks.MockRepository, bus *eventmocks.MockBus, prId ids2.ProtectedResourceId) *scopes.Scope {
 				scope := aScopeForEventHandlers(t, prId, ids2.NewSubscriptionId())
-				repo.EXPECT().Matching(mock.Anything, mock.Anything).Return([]*scopes.Scope{scope}, nil)
+				repo.EXPECT().FindByDeletedResource(mock.Anything, prId, mock.Anything).Return([]*scopes.Scope{scope}, nil)
 				repo.EXPECT().SoftDelete(mock.Anything, scope.Id()).Return(nil)
 				bus.EXPECT().Publish(mock.Anything, mock.Anything)
 				return scope
@@ -42,7 +42,7 @@ func TestSoftDeleteScopesOnProtectedResourceDeleted(t *testing.T) {
 				scope := aScopeForEventHandlers(t, prId, ids2.NewSubscriptionId())
 				scope.Disable()
 				scope.PullDomainEvents()
-				repo.EXPECT().Matching(mock.Anything, mock.Anything).Return([]*scopes.Scope{scope}, nil)
+				repo.EXPECT().FindByDeletedResource(mock.Anything, prId, mock.Anything).Return([]*scopes.Scope{scope}, nil)
 				repo.EXPECT().SoftDelete(mock.Anything, scope.Id()).Return(nil)
 				bus.EXPECT().Publish(mock.Anything, mock.Anything)
 				return scope
@@ -59,7 +59,7 @@ func TestSoftDeleteScopesOnProtectedResourceDeleted(t *testing.T) {
 		{
 			name: "wraps repository search failure",
 			setup: func(t *testing.T, repo *scopemocks.MockRepository, bus *eventmocks.MockBus, prId ids2.ProtectedResourceId) *scopes.Scope {
-				repo.EXPECT().Matching(mock.Anything, mock.Anything).Return(nil, fmt.Errorf("db error"))
+				repo.EXPECT().FindByDeletedResource(mock.Anything, prId, mock.Anything).Return(nil, fmt.Errorf("db error"))
 				return nil
 			},
 			wantErr: true,
@@ -68,7 +68,7 @@ func TestSoftDeleteScopesOnProtectedResourceDeleted(t *testing.T) {
 			name: "wraps repository delete failure",
 			setup: func(t *testing.T, repo *scopemocks.MockRepository, bus *eventmocks.MockBus, prId ids2.ProtectedResourceId) *scopes.Scope {
 				scope := aScopeForEventHandlers(t, prId, ids2.NewSubscriptionId())
-				repo.EXPECT().Matching(mock.Anything, mock.Anything).Return([]*scopes.Scope{scope}, nil)
+				repo.EXPECT().FindByDeletedResource(mock.Anything, prId, mock.Anything).Return([]*scopes.Scope{scope}, nil)
 				repo.EXPECT().SoftDelete(mock.Anything, scope.Id()).Return(fmt.Errorf("db error"))
 				return scope
 			},
@@ -90,7 +90,7 @@ func TestSoftDeleteScopesOnProtectedResourceDeleted(t *testing.T) {
 				evtPrId = prId.String()
 			}
 			handler := event_handlers.NewSoftDeleteScopesOnProtectedResourceDeletedEventHandler(repo, bus)
-			evt := backofficeevents.NewProtectedResourceDeleted(evtPrId, ids2.NewUserId().String())
+			evt := backofficeevents.NewProtectedResourceDeleted(evtPrId, ids2.NewSubscriptionId().String())
 			err := handler.Handle(context.Background(), evt)
 
 			if tt.wantErr {

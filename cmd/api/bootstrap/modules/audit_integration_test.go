@@ -4,6 +4,7 @@ package modules_test
 
 import (
 	"context"
+	totalsInfra "github.com/isaac-olle/gas-backoffice/internal/bounded_contexts/audit/totals/infrastructure"
 	"testing"
 	"time"
 
@@ -33,7 +34,7 @@ func TestIntegrationLogTotalsIncrement(t *testing.T) {
 	commands := commandInfra.NewCommandBus()
 	subscribers := eventInfra.NewInMemorySubscriberRegistry()
 	log := logger.DummyLogger{}
-	modules.RegisterAudit(pool, pg.NewTotalsRepository(pool), commands, queryInfra.NewQueryBus(), subscribers, pg.NewPostgresUnitOfWork(pool), log)
+	modules.RegisterAudit(pool, totalsInfra.NewTotalsRepository(pool), commands, queryInfra.NewQueryBus(), subscribers, pg.NewPostgresUnitOfWork(pool), log)
 	registry := event.NewBuilderRegistry()
 	modules.RegisterEventBuilders(registry)
 	outbox := eventPersistance.NewOutboxRepository(pool, registry)

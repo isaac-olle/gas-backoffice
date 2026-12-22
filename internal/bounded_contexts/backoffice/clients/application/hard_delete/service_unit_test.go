@@ -8,9 +8,7 @@ import (
 	"github.com/isaac-olle/gas-backoffice/internal/shared/app_errors"
 	"github.com/isaac-olle/gas-backoffice/internal/shared/buses/event"
 	eventmocks "github.com/isaac-olle/gas-backoffice/internal/shared/buses/event/mocks"
-	"github.com/isaac-olle/gas-backoffice/internal/shared/domain/vo"
 	"github.com/isaac-olle/gas-backoffice/internal/shared/domain/vo/ids"
-	sharedDomainServices "github.com/isaac-olle/gas-backoffice/internal/shared/domain_services"
 	backofficeEvents "github.com/isaac-olle/gas-backoffice/internal/shared/events/backoffice"
 
 	"github.com/stretchr/testify/mock"
@@ -32,9 +30,6 @@ func TestHardDelete(t *testing.T) {
 		subscriptionId := ids.NewSubscriptionId()
 		c, _ := clients.NewClient(clientId, "valid-client", clients.NewOwnership(subscriptionId), nil, nil, false, false)
 		c.PullDomainEvents()
-		author, err := vo.NewUserAuthorWithMemberships(ids.NewUserId().String(), ids.NewUserId().String(), vo.SubscriptionUserRole,
-			[]vo.SubscriptionMembership{{SubscriptionId: subscriptionId, SubscriptionRole: vo.UserSubscriptionRole}})
-		require.NoError(t, err)
 		repo.EXPECT().SearchById(mock.Anything, clientId).Return(c, nil)
 		repo.EXPECT().HardDelete(mock.Anything, clientId).Return(nil)
 		bus.EXPECT().
@@ -42,7 +37,7 @@ func TestHardDelete(t *testing.T) {
 				return len(evts) == 1 && evts[0].Type() == backofficeEvents.ClientDeletedType
 			}))
 
-		err = newService(t, repo, bus).HardDelete(context.Background(), hard_delete.NewCommand(clientId.String(), author))
+		err := newService(t, repo, bus).HardDelete(context.Background(), hard_delete.NewCommand(clientId.String(), subscriptionId))
 		require.NoError(t, err)
 	})
 
@@ -66,14 +61,12 @@ func TestHardDelete(t *testing.T) {
 			wantCode: clients.ErrClientNotFound,
 		},
 		{
-			desc: "returns forbidden when author lacks subscription access",
+			desc: "returns forbidden when owner belongs to another subscription",
 			cmd: func(t *testing.T) *hard_delete.Command {
-				unauthorized, err := vo.NewUserAuthorFromString(ids.NewUserId().String(), ids.NewUserId().String(), vo.SubscriptionUserRole)
-				require.NoError(t, err)
-				return aCommand(t, withAuthor(unauthorized))
+				return aCommand(t, withOwner(ids.NewSubscriptionId()))
 			},
 			setupRepo: func(repo *clientmocks.MockRepository) {
-				c, _ := clients.NewClient(ids.NewClientId(), "valid-client", clients.NewOwnership(ids.NewSubscriptionId()), nil, nil, false, false)
+				c, _ := clients.NewClient(ids.NewClientId(), "valid-client", clients.NewOwnership(ownerSubscription), nil, nil, false, false)
 				c.PullDomainEvents()
 				repo.EXPECT().SearchById(mock.Anything, mock.Anything).Return(c, nil)
 			},
@@ -83,7 +76,7 @@ func TestHardDelete(t *testing.T) {
 			desc: "returns forbidden when client is system resource",
 			cmd:  func(t *testing.T) *hard_delete.Command { return aCommand(t) },
 			setupRepo: func(repo *clientmocks.MockRepository) {
-				c, err := clients.NewClient(ids.NewClientId(), "system-client", clients.NewOwnership(ids.NewSubscriptionId()), nil, nil, false, true)
+				c, err := clients.NewClient(ids.NewClientId(), "system-client", clients.NewOwnership(ownerSubscription), nil, nil, false, true)
 				require.NoError(t, err)
 				c.PullDomainEvents()
 				repo.EXPECT().SearchById(mock.Anything, mock.Anything).Return(c, nil)
@@ -94,7 +87,7 @@ func TestHardDelete(t *testing.T) {
 			desc: "wraps repository hard delete failure",
 			cmd:  func(t *testing.T) *hard_delete.Command { return aCommand(t) },
 			setupRepo: func(repo *clientmocks.MockRepository) {
-				c, _ := clients.NewClient(ids.NewClientId(), "valid-client", clients.NewOwnership(ids.NewSubscriptionId()), nil, nil, false, false)
+				c, _ := clients.NewClient(ids.NewClientId(), "valid-client", clients.NewOwnership(ownerSubscription), nil, nil, false, false)
 				c.PullDomainEvents()
 				repo.EXPECT().SearchById(mock.Anything, mock.Anything).Return(c, nil)
 				repo.EXPECT().HardDelete(mock.Anything, mock.AnythingOfType("ids.ClientId")).Return(fmt.Errorf("db error"))
@@ -124,7 +117,7 @@ func newMocks(t *testing.T) (*clientmocks.MockRepository, *eventmocks.MockBus) {
 
 func newService(t *testing.T, repo *clientmocks.MockRepository, bus *eventmocks.MockBus) *hard_delete.Service {
 	t.Helper()
-	return hard_delete.NewService(domain_services.NewClientFinder(repo), repo, bus, sharedDomainServices.NewSubscriptionAuthorizer())
+	return hard_delete.NewService(domain_services.NewClientFinder(repo), repo, bus)
 }
 
 func assertErrCode(t *testing.T, err error, code app_errors.ErrorCode) {

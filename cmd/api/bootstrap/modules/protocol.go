@@ -25,7 +25,7 @@ import (
 )
 
 // idpStateTTL bounds how long a client has to complete the Google login
-// flow before the encrypted idp_state sent to /oidc/authorize expires.
+// flow before the encrypted idp_state sent to /v1/oauth2/authorize expires.
 const idpStateTTL = 10 * time.Minute
 
 func RegisterProtocol(
@@ -48,7 +48,7 @@ func RegisterProtocol(
 	clientFinder := domain_services.NewClientFinder(clientRepo)
 	authSessionFinder := domain_services.NewAuthorizationCodeSessionFinder(sessionRepo)
 	ccSessionFinder := domain_services.NewClientCredentialsSessionFinder(ccSessionRepo)
-	accessTokenGenerator := sessionInfra.NewBusAccessTokenGenerator(qryBus)
+	accessTokenGenerator := sessionInfra.NewBusAccessTokenGenerator(qryBus, sessionInfra.NewPostgresAudienceResolver(pool))
 	idTokenGenerator := sessionInfra.NewBusIDTokenGenerator(qryBus)
 	authCodeTokenResponseGenerator := domain_services.NewAuthorizationCodeTokenResponseGenerator(accessTokenGenerator, idTokenGenerator)
 	ccTokenResponseGenerator := domain_services.NewClientCredentialsTokenResponseGenerator(accessTokenGenerator)

@@ -6,7 +6,7 @@ memberships, JWT claims, and subscription endpoints.
 
 The user manager owns users, subscriptions, memberships, and user sessions.
 Backoffice owns client and resource configuration. Audit owns event and error
-logs. Their route providers share the public `/v1/backoffice` base path and use
+logs. Their route providers use `/v1/user_manager`, `/v1/backoffice` and `/v1/audit` base paths (ADR-023) and use
 the user manager session for human requests. [ADR-021](../adr/0021-separate-user-management-backoffice-and-audit.md)
 
 ## Two authorization scopes

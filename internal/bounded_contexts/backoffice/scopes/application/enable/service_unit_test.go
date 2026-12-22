@@ -9,7 +9,6 @@ import (
 	"github.com/isaac-olle/gas-backoffice/internal/shared/buses/event"
 	eventmocks "github.com/isaac-olle/gas-backoffice/internal/shared/buses/event/mocks"
 	ids2 "github.com/isaac-olle/gas-backoffice/internal/shared/domain/vo/ids"
-	sharedDomainServices "github.com/isaac-olle/gas-backoffice/internal/shared/domain_services"
 	backofficeEvents "github.com/isaac-olle/gas-backoffice/internal/shared/events/backoffice"
 	"github.com/isaac-olle/gas-backoffice/internal/shared/persistance"
 
@@ -24,7 +23,7 @@ import (
 )
 
 func newService(repo *scopemocks.MockRepository, bus *eventmocks.MockBus) *enable.Service {
-	return enable.NewService(domain_services.NewScopeFinder(repo), repo, bus, sharedDomainServices.NewSubscriptionAuthorizer())
+	return enable.NewService(domain_services.NewScopeFinder(repo), repo, bus)
 }
 
 func TestEnable(t *testing.T) {
@@ -53,7 +52,7 @@ func TestEnable(t *testing.T) {
 
 		svc := newService(repo, bus)
 		require.NoError(t, svc.Enable(context.Background(),
-			aCommand(t, withScopeId(scopeId.String()), withAuthor(authorFor(t, subscriptionId)))))
+			aCommand(t, withScopeId(scopeId.String()), withOwner(subscriptionId))))
 
 		assert.True(t, saved.IsEnabled())
 	})
@@ -74,9 +73,9 @@ func TestEnable(t *testing.T) {
 			wantCode: scopes.ErrScopeNotFound,
 		},
 		{
-			desc: "returns ErrInvalidOwnership when author lacks subscription access",
+			desc: "returns ErrInvalidOwnership when owner lacks subscription access",
 			cmd: func(t *testing.T) *enable.Command {
-				return aCommand(t, withScopeId(scopeId.String()), withAuthor(authorFor(t, ids2.NewSubscriptionId())))
+				return aCommand(t, withScopeId(scopeId.String()), withOwner(ids2.NewSubscriptionId()))
 			},
 			setupRepo: func(repo *scopemocks.MockRepository) {
 				scope := aDisabledScope(t, scopeId, prId, subscriptionId)
@@ -89,7 +88,7 @@ func TestEnable(t *testing.T) {
 		{
 			desc: "returns forbidden when scope is a system resource",
 			cmd: func(t *testing.T) *enable.Command {
-				return aCommand(t, withScopeId(scopeId.String()), withAuthor(authorFor(t, subscriptionId)))
+				return aCommand(t, withScopeId(scopeId.String()), withOwner(subscriptionId))
 			},
 			setupRepo: func(repo *scopemocks.MockRepository) {
 				scope, err := scopes.FromPrimitives(scopes.ScopePrimitives{
@@ -109,7 +108,7 @@ func TestEnable(t *testing.T) {
 		{
 			desc: "returns ErrScopeNotSaved when save fails",
 			cmd: func(t *testing.T) *enable.Command {
-				return aCommand(t, withScopeId(scopeId.String()), withAuthor(authorFor(t, subscriptionId)))
+				return aCommand(t, withScopeId(scopeId.String()), withOwner(subscriptionId))
 			},
 			setupRepo: func(repo *scopemocks.MockRepository) {
 				scope := aDisabledScope(t, scopeId, prId, subscriptionId)
@@ -125,7 +124,7 @@ func TestEnable(t *testing.T) {
 		{
 			desc: "returns conflict when repository reports concurrent modification",
 			cmd: func(t *testing.T) *enable.Command {
-				return aCommand(t, withScopeId(scopeId.String()), withAuthor(authorFor(t, subscriptionId)))
+				return aCommand(t, withScopeId(scopeId.String()), withOwner(subscriptionId))
 			},
 			setupRepo: func(repo *scopemocks.MockRepository) {
 				scope := aDisabledScope(t, scopeId, prId, subscriptionId)

@@ -17,3 +17,9 @@ var ErrParentUnavailable = errors.New("persistance: parent is missing or deleted
 // returns this raw sentinel per CLAUDE.md convention; the application service
 // layer is responsible for mapping it to an app_errors.ConflictError.
 var ErrConcurrentModification = errors.New("persistance: concurrent modification detected")
+
+// ErrTotalNotFound indicates that a global counter does not exist in the totals projection.
+var ErrTotalNotFound = errors.New("persistance: total not found")
+
+// ErrDuplicateName indicates a conflicting active name in the owning subscription.
+var ErrDuplicateName = errors.New("persistance: duplicate name")

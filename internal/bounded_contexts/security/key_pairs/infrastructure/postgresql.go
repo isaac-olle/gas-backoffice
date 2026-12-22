@@ -5,7 +5,6 @@ import (
 	"errors"
 	"fmt"
 	"github.com/isaac-olle/gas-backoffice/internal/shared/domain/criteria"
-	"github.com/isaac-olle/gas-backoffice/internal/shared/domain/vo"
 	"github.com/isaac-olle/gas-backoffice/internal/shared/domain/vo/ids"
 	"github.com/isaac-olle/gas-backoffice/internal/shared/persistance"
 	"github.com/isaac-olle/gas-backoffice/internal/shared/persistance/infrastructure"
@@ -28,7 +27,7 @@ func NewPostgresKeyPairRepository(db *pgxpool.Pool, encrypter persistance.Encryp
 }
 
 const insertKeyPair = `
-		INSERT INTO security.key_pairs (id, protected_resource_id, algorithm, public_key, private_key, author_id, author_role)
+		INSERT INTO security.key_pairs (id, protected_resource_id, algorithm, public_key, private_key)
 	`
 
 func (r *PostgresKeyPairRepository) Insert(ctx context.Context, keyPair *key_pairs.KeyPair) error {
@@ -38,12 +37,12 @@ func (r *PostgresKeyPairRepository) Insert(ctx context.Context, keyPair *key_pai
 	}
 	return r.postgres.InsertWithActiveParent(ctx,
 		`SELECT 1 FROM backoffice.protected_resources WHERE id = $2 AND deleted_at IS NULL FOR SHARE`,
-		insertKeyPair+" SELECT $1, $2, $3, $4, $5, $6, $7 FROM active_parent", args...)
+		insertKeyPair+" SELECT $1, $2, $3, $4, $5 FROM active_parent", args...)
 }
 
 func (r *PostgresKeyPairRepository) Save(ctx context.Context, keyPair *key_pairs.KeyPair) error {
 	query := insertKeyPair + `
-		VALUES ($1, $2, $3, $4, $5, $6, $7)
+		VALUES ($1, $2, $3, $4, $5)
 		ON CONFLICT (id) DO UPDATE SET
 			protected_resource_id = EXCLUDED.protected_resource_id,
 			algorithm = EXCLUDED.algorithm,
@@ -59,12 +58,11 @@ func (r *PostgresKeyPairRepository) Save(ctx context.Context, keyPair *key_pairs
 
 func (r *PostgresKeyPairRepository) keyPairWriteArgs(ctx context.Context, keyPair *key_pairs.KeyPair) ([]any, error) {
 	p := keyPair.ToPrimitives()
-	authorId, authorRole := authorPrimitives(ctx)
 	encryptedPrivateKey, err := r.encrypter.Encrypt(string(p.PrivateKey))
 	if err != nil {
 		return nil, fmt.Errorf("error encrypting private key: %w", err)
 	}
-	return []any{p.Id, p.ProtectedResourceId, p.Algorithm, p.PublicKey, []byte(encryptedPrivateKey), authorId, authorRole}, nil
+	return []any{p.Id, p.ProtectedResourceId, p.Algorithm, p.PublicKey, []byte(encryptedPrivateKey)}, nil
 }
 
 func (r *PostgresKeyPairRepository) SearchById(ctx context.Context, id ids.KeyPairId) (*key_pairs.KeyPair, error) {
@@ -106,15 +104,6 @@ func (r *PostgresKeyPairRepository) SoftDelete(ctx context.Context, id ids.KeyPa
 func (r *PostgresKeyPairRepository) HardDelete(ctx context.Context, id ids.KeyPairId) error {
 	query := `DELETE FROM security.key_pairs WHERE id = $1`
 	return r.postgres.Delete(ctx, query, id.String())
-}
-
-func authorPrimitives(ctx context.Context) (string, string) {
-	author, ok := vo.AuthorFromContext(ctx)
-	if !ok {
-		return "", ""
-	}
-	p := author.ToPrimitives()
-	return p.Id, p.Role
 }
 
 func (r *PostgresKeyPairRepository) fromRow(row pgx.Row) (*key_pairs.KeyPair, error) {

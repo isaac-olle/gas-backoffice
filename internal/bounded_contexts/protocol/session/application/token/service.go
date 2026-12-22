@@ -7,7 +7,7 @@ import (
 	"github.com/isaac-olle/gas-backoffice/internal/shared/app_errors"
 )
 
-// Request holds the raw /oidc/token parameters, across every grant type.
+// Request holds the raw /v1/oauth2/token parameters, across every grant type.
 // Each GrantTypeHandler reads only the fields it needs.
 type Request struct {
 	ClientID     string

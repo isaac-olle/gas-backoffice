@@ -7,7 +7,6 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/isaac-olle/gas-backoffice/internal/bounded_contexts/security/client_assertion_keys"
-	"github.com/isaac-olle/gas-backoffice/internal/shared/domain/vo"
 	"github.com/isaac-olle/gas-backoffice/internal/shared/domain/vo/ids"
 )
 
@@ -45,12 +44,4 @@ func aKey(t *testing.T, f keyFixture) *client_assertion_keys.ClientAssertionKey 
 	require.NoError(t, err)
 	cak.PullDomainEvents()
 	return cak
-}
-
-func authorFor(t *testing.T, subscriptionId ids.SubscriptionId) *vo.UserAuthor {
-	t.Helper()
-	author, err := vo.NewUserAuthorWithMemberships(ids.NewUserId().String(), ids.NewUserId().String(), vo.SubscriptionUserRole,
-		[]vo.SubscriptionMembership{{SubscriptionId: subscriptionId, SubscriptionRole: vo.UserSubscriptionRole}})
-	require.NoError(t, err)
-	return author
 }

@@ -7,7 +7,6 @@ import (
 	"github.com/isaac-olle/gas-backoffice/internal/bounded_contexts/backoffice/scopes"
 	"github.com/isaac-olle/gas-backoffice/internal/shared/app_errors"
 	"github.com/isaac-olle/gas-backoffice/internal/shared/buses/event"
-	"github.com/isaac-olle/gas-backoffice/internal/shared/domain/criteria"
 	"github.com/isaac-olle/gas-backoffice/internal/shared/domain/vo/ids"
 	"github.com/isaac-olle/gas-backoffice/internal/shared/events/backoffice"
 	"github.com/isaac-olle/gas-backoffice/internal/shared/persistance"
@@ -27,9 +26,11 @@ func (h *SoftDeleteScopesOnProtectedResourceDeletedEventHandler) Handle(ctx cont
 	if err != nil {
 		return app_errors.BadRequestError(scopes.ErrScopeNotFound).WithCause(err, false)
 	}
-	children, err := h.repository.Matching(ctx, criteria.Criteria{Filters: []criteria.Filter{
-		{Field: "protected_resource_id", Operator: criteria.Equals, Value: ownerID.String()},
-	}})
+	subscription, err := ids.NewSubscriptionIdFromString(evt.SubscriptionId)
+	if err != nil {
+		return app_errors.BadRequestError(scopes.ErrScopeNotFound).WithCause(err, false)
+	}
+	children, err := h.repository.FindByDeletedResource(ctx, ownerID, subscription)
 	if err != nil {
 		return app_errors.InternalError(scopes.ErrScopeNotSaved).WithDescription("failed to find scopes for deletion").WithCause(err, false)
 	}

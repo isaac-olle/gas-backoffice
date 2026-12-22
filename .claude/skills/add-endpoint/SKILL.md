@@ -22,14 +22,14 @@ Choose status codes according to the project contract: create returns `201` with
 
 ## Register the route
 
-Register the route in the provider for its bounded context. The current [Backoffice provider](../../../internal/server/route_providers/backoffice.go) has one private registration method per module. The [route-provider convention](../route-providers-by-context/SKILL.md) describes how to extend it. Keep separate bounded contexts in separate providers, and keep operational routes such as seed separate when they do not belong to an application context.
+Register the route in the provider for its bounded context. The current [Backoffice provider](../../../internal/server/backoffice/route_provider.go) has one private registration method per module. The [route-provider convention](../route-providers-by-context/SKILL.md) describes how to extend it. Keep separate bounded contexts in separate providers, and keep operational routes such as seed separate when they do not belong to an application context.
 
 Before adding middleware, inspect the route's actual ownership and neighboring routes. Preserve the effective order and scope of middleware groups. Depending on the route, this can include authentication, system role, subscription membership, path parameter parsing, ownership, or system-resource checks. Middleware placement in Gin matters: group middleware only applies to routes registered under that group. Do not add a check solely because another route uses it.
 
 ## Update consumers and verification
 
 - Update `deploy/gas.postman_collection.json` when the collection covers the endpoint or its request/response contract changes. Use Postman's `:param` notation for path parameters, add variables, and assert the endpoint's actual status. Store returned IDs only when later requests in that collection flow consume them.
-- Add or change a backoffice scope in the seed data used by `scripts/seed.sh` only when the endpoint introduces a new authorization scope that callers must receive. Follow existing resource/action naming. Do not add a seed scope for endpoints protected by an existing scope or role.
+- For every new authenticated Backoffice or Audit endpoint, follow [sync-endpoint-scopes](../sync-endpoint-scopes/SKILL.md) in the same change: the route enforces the scope with `ScopeMiddleware`, and the seed and `.env` carry it.
 - Update relevant API or client documentation when the public contract changes.
 - Add or update handler or application tests for behavior changed by the endpoint. Cover authorization and invalid path/body inputs where applicable. Run the affected Go checks and the repository checks required for the change.
 

@@ -4,18 +4,18 @@ import (
 	"context"
 
 	"github.com/isaac-olle/gas-backoffice/internal/shared/buses/query"
-	"github.com/isaac-olle/gas-backoffice/internal/shared/domain/vo"
+	"github.com/isaac-olle/gas-backoffice/internal/shared/domain/vo/ids"
 )
 
 const QueryType query.Type = "query.backoffice.client.get"
 
 type Query struct {
 	clientId string
-	author   *vo.UserAuthor
+	owner    ids.SubscriptionId
 }
 
-func NewQuery(clientId string, author *vo.UserAuthor) *Query {
-	return &Query{clientId: clientId, author: author}
+func NewQuery(clientId string, owner ids.SubscriptionId) *Query {
+	return &Query{clientId: clientId, owner: owner}
 }
 
 func (q *Query) Type() query.Type { return QueryType }

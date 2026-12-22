@@ -6,7 +6,6 @@ import (
 	"github.com/google/uuid"
 	"github.com/isaac-olle/gas-backoffice/internal/bounded_contexts/backoffice/scopes"
 	"github.com/isaac-olle/gas-backoffice/internal/bounded_contexts/backoffice/scopes/application/soft_delete"
-	"github.com/isaac-olle/gas-backoffice/internal/shared/domain/vo"
 	ids2 "github.com/isaac-olle/gas-backoffice/internal/shared/domain/vo/ids"
 	"github.com/stretchr/testify/require"
 )
@@ -16,31 +15,28 @@ type commandOpt func(*commandBuilder)
 
 type commandBuilder struct {
 	scopeId string
-	author  *vo.UserAuthor
+	owner   ids2.SubscriptionId
 }
 
 func withScopeId(scopeId string) commandOpt {
 	return func(b *commandBuilder) { b.scopeId = scopeId }
 }
 
-func withAuthor(author *vo.UserAuthor) commandOpt {
-	return func(b *commandBuilder) { b.author = author }
+func withOwner(owner ids2.SubscriptionId) commandOpt {
+	return func(b *commandBuilder) { b.owner = owner }
 }
 
 // aCommand builds a soft_delete.Command using the Object Mother pattern.
 func aCommand(t *testing.T, opts ...commandOpt) *soft_delete.Command {
 	t.Helper()
-	adminId := ids2.NewUserId()
-	author, err := vo.NewUserAuthorFromString(adminId.String(), adminId.String(), vo.SystemAdministratorRole)
-	require.NoError(t, err)
 	b := &commandBuilder{
 		scopeId: uuid.New().String(),
-		author:  author,
+		owner:   ids2.NewSubscriptionId(),
 	}
 	for _, o := range opts {
 		o(b)
 	}
-	return soft_delete.NewCommand(b.scopeId, b.author)
+	return soft_delete.NewCommand(b.scopeId, b.owner)
 }
 
 // aScope builds a non-system Scope aggregate owned by the given protected resource/subscription.
@@ -51,12 +47,4 @@ func aScope(t *testing.T, scopeId ids2.ScopeId, prId ids2.ProtectedResourceId, s
 	require.NoError(t, err)
 	scope.PullDomainEvents()
 	return scope
-}
-
-func authorFor(t *testing.T, subscriptionId ids2.SubscriptionId) *vo.UserAuthor {
-	t.Helper()
-	author, err := vo.NewUserAuthorWithMemberships(ids2.NewUserId().String(), ids2.NewUserId().String(), vo.SubscriptionUserRole,
-		[]vo.SubscriptionMembership{{SubscriptionId: subscriptionId, SubscriptionRole: vo.UserSubscriptionRole}})
-	require.NoError(t, err)
-	return author
 }

@@ -13,16 +13,14 @@ var protectedResourceAggregateName aggregate2.Name = aggregate2.ProtectedResourc
 
 type ProtectedResource struct {
 	*aggregate2.Root
-	id         ids2.ProtectedResourceId
-	name       vos.ProtectedResourceName
-	url        vos.ProtectedResourceURL
-	ownership  Ownership
-	isSystem   bool
-	enabled    bool
-	scopeIds   *vo.SetVo[ids2.ScopeId]
-	version    int
-	authorId   ids2.UserId
-	authorRole vo.Role
+	id        ids2.ProtectedResourceId
+	name      vos.ProtectedResourceName
+	url       vos.ProtectedResourceURL
+	ownership Ownership
+	isSystem  bool
+	enabled   bool
+	scopeIds  *vo.SetVo[ids2.ScopeId]
+	version   int
 }
 
 func (pr *ProtectedResource) SubscriptionId() ids2.SubscriptionId { return pr.ownership.SubscriptionId }
@@ -74,7 +72,7 @@ func NewProtectedResourceWithURL(prId ids2.ProtectedResourceId, name string, own
 
 func (pr *ProtectedResource) UpdateName(newName vos.ProtectedResourceName) {
 	pr.name = newName
-	pr.Record(backoffice.NewProtectedResourceNameUpdated(pr.id.String(), pr.name.String()))
+	pr.Record(backoffice.NewProtectedResourceNameUpdated(pr.id.String(), pr.name.String(), pr.ownership.SubscriptionId.String()))
 }
 
 func (pr *ProtectedResource) UpdateURL(newURL vos.ProtectedResourceURL) {
@@ -114,24 +112,6 @@ func FromPrimitives(p ProtectedResourcePrimitives) (*ProtectedResource, error) {
 	if errArr.HasErrors() {
 		return nil, errArr
 	}
-	var authorId ids2.UserId
-	if p.AuthorId != "" {
-		authorId, err = ids2.NewUserIdFromString(p.AuthorId)
-		if err != nil {
-			errArr.AddError(err)
-		}
-	}
-	authorRole := vo.Role("")
-	if p.AuthorRole != "" {
-		authorRole, err = vo.NewRole(p.AuthorRole)
-		if err != nil {
-			errArr.AddError(err)
-		}
-	}
-	if errArr.HasErrors() {
-		return nil, errArr
-	}
-
 	// A persisted protected resource always has version >= 1 (the table
 	// defaults new rows to 1, and Save always writes a positive version). A
 	// zero only ever comes from a hand-built ProtectedResourcePrimitives{} in
@@ -142,17 +122,15 @@ func FromPrimitives(p ProtectedResourcePrimitives) (*ProtectedResource, error) {
 	}
 
 	pr := &ProtectedResource{
-		Root:       aggregate2.NewRoot(protectedResourceAggregateName),
-		id:         id,
-		name:       name,
-		url:        prURL,
-		ownership:  ownership,
-		isSystem:   p.IsSystem,
-		enabled:    p.Enabled,
-		scopeIds:   scopeIds,
-		version:    version,
-		authorId:   authorId,
-		authorRole: authorRole,
+		Root:      aggregate2.NewRoot(protectedResourceAggregateName),
+		id:        id,
+		name:      name,
+		url:       prURL,
+		ownership: ownership,
+		isSystem:  p.IsSystem,
+		enabled:   p.Enabled,
+		scopeIds:  scopeIds,
+		version:   version,
 	}
 	return pr, nil
 }

@@ -12,11 +12,14 @@ import (
 	"github.com/isaac-olle/gas-backoffice/internal/shared/domain/criteria"
 	"github.com/isaac-olle/gas-backoffice/internal/shared/domain/vo"
 	"github.com/isaac-olle/gas-backoffice/internal/shared/domain/vo/ids"
-	"github.com/isaac-olle/gas-backoffice/internal/shared/logger"
 	"github.com/stretchr/testify/require"
 )
 
 type errorLogRepository struct{ saved error_logs.ErrorLog }
+
+type inlineUnitOfWork struct{}
+
+func (inlineUnitOfWork) Do(ctx context.Context, fn func(context.Context) error) error { return fn(ctx) }
 
 type errorTotalsRepository struct{ error_logs.TotalsRepository }
 
@@ -47,7 +50,7 @@ func TestPostgresErrorManagerMetadata(t *testing.T) {
 		}
 		t.Run(name, func(t *testing.T) {
 			repository := &errorLogRepository{}
-			executor := errorLogExecutor{handler: create.NewCommandHandler(create.NewService(repository, errorTotalsRepository{}, logger.DummyLogger{}))}
+			executor := errorLogExecutor{handler: create.NewCommandHandler(create.NewService(repository, errorTotalsRepository{}, inlineUnitOfWork{}))}
 			ctx := context.Background()
 			authorID := ids.NewUserId().String()
 			if authenticated {

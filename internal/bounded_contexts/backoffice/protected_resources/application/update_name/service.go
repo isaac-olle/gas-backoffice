@@ -9,14 +9,13 @@ import (
 	"github.com/isaac-olle/gas-backoffice/internal/bounded_contexts/backoffice/protected_resources/vos"
 	"github.com/isaac-olle/gas-backoffice/internal/shared/app_errors"
 	"github.com/isaac-olle/gas-backoffice/internal/shared/buses/event"
-	sharedDomainServices "github.com/isaac-olle/gas-backoffice/internal/shared/domain_services"
+	"github.com/isaac-olle/gas-backoffice/internal/shared/domain/vo/ids"
 	"github.com/isaac-olle/gas-backoffice/internal/shared/persistance"
 )
 
 type Service struct {
 	prFinder             *domain_services.ProtectedResourceFinder
 	duplicateNameChecker *domain_services.DuplicateNameChecker
-	authorizer           *sharedDomainServices.SubscriptionAuthorizer
 	repository           protected_resources.Repository
 	eventBus             event.Bus
 }
@@ -26,9 +25,8 @@ func NewService(
 	duplicateNameChecker *domain_services.DuplicateNameChecker,
 	repository protected_resources.Repository,
 	eventBus event.Bus,
-	authorizer *sharedDomainServices.SubscriptionAuthorizer,
 ) *Service {
-	return &Service{prFinder: prFinder, duplicateNameChecker: duplicateNameChecker, repository: repository, eventBus: eventBus, authorizer: authorizer}
+	return &Service{prFinder: prFinder, duplicateNameChecker: duplicateNameChecker, repository: repository, eventBus: eventBus}
 }
 
 func (s *Service) UpdateName(ctx context.Context, cmd *Command) error {
@@ -43,7 +41,7 @@ func (s *Service) UpdateName(ctx context.Context, cmd *Command) error {
 		return app_errors.AddTrace(err)
 	}
 
-	if err = s.authorizer.Check(pr, cmd.author); err != nil {
+	if err = pr.EnsureSubscriptionAccess([]ids.SubscriptionId{cmd.owner}); err != nil {
 		return app_errors.AddTrace(err)
 	}
 
@@ -61,6 +59,9 @@ func (s *Service) UpdateName(ctx context.Context, cmd *Command) error {
 	pr.UpdateName(newName)
 
 	if err = s.repository.Save(ctx, pr); err != nil {
+		if errors.Is(err, persistance.ErrDuplicateName) {
+			return app_errors.ConflictError(protected_resources.ErrProtectedResourceDuplicateName)
+		}
 		if errors.Is(err, persistance.ErrConcurrentModification) {
 			return app_errors.ConflictError(protected_resources.ErrProtectedResourceConcurrentModification).
 				WithDescription("protected resource was modified by another request; reload and retry").

@@ -4,8 +4,8 @@ import (
 	"context"
 	"fmt"
 
-	"github.com/isaac-olle/gas-backoffice/internal/bounded_contexts/user_manager/auth"
 	verifyJwt "github.com/isaac-olle/gas-backoffice/internal/bounded_contexts/security/key_pairs/application/verify_jwt"
+	"github.com/isaac-olle/gas-backoffice/internal/bounded_contexts/user_manager/auth"
 	"github.com/isaac-olle/gas-backoffice/internal/shared/buses/query"
 	"github.com/isaac-olle/gas-backoffice/internal/shared/domain/vo/ids"
 )
@@ -13,17 +13,18 @@ import (
 type RefreshTokenVerifier struct {
 	queryBus query.Bus
 	issuer   string
+	audience string
 }
 
-func NewRefreshTokenVerifier(queryBus query.Bus, issuer string) *RefreshTokenVerifier {
-	return &RefreshTokenVerifier{queryBus: queryBus, issuer: issuer}
+func NewRefreshTokenVerifier(queryBus query.Bus, issuer, audience string) *RefreshTokenVerifier {
+	return &RefreshTokenVerifier{queryBus: queryBus, issuer: issuer, audience: audience}
 }
 
 func (v *RefreshTokenVerifier) Verify(ctx context.Context, token string) (*auth.RefreshTokenClaims, error) {
 	claims, err := query.DispatchTyped[map[string]any](ctx, v.queryBus,
 		verifyJwt.NewQuery(token).
 			WithExpectedClaim("iss", v.issuer).
-			WithExpectedClaim("aud", v.issuer).
+			WithExpectedClaim("aud", v.audience).
 			WithExpectedClaim(auth.TokenTypeClaim, auth.RefreshTokenType).
 			WithVerifyExpiration().
 			WithClaimsToReturn(map[string]any{

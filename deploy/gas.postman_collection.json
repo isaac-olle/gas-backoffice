@@ -113,13 +113,13 @@
               }
             ],
             "url": {
-              "raw": "{{base_url}}/v1/backoffice/errors?limit=50",
+              "raw": "{{base_url}}/v1/audit/errors?limit=50",
               "host": [
                 "{{base_url}}"
               ],
               "path": [
                 "v1",
-                "backoffice",
+                "audit",
                 "errors"
               ],
               "query": [
@@ -168,13 +168,13 @@
               }
             ],
             "url": {
-              "raw": "{{base_url}}/v1/backoffice/events?limit=50",
+              "raw": "{{base_url}}/v1/audit/events?limit=50",
               "host": [
                 "{{base_url}}"
               ],
               "path": [
                 "v1",
-                "backoffice",
+                "audit",
                 "events"
               ],
               "query": [
@@ -206,6 +206,71 @@
                   "  pm.expect(items).to.be.an(\"array\");",
                   "  pm.expect(pagination.total).to.be.a(\"number\");",
                   "  pm.expect(pagination.has_more).to.equal(pagination.next_cursor !== null);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Get Total",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{access_token}}"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/v1/audit/totals?table_name=audit_events&group_type=global&table_name=errors&group_type=global",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "v1",
+                "audit",
+                "totals"
+              ],
+              "query": [
+                {
+                  "key": "table_name",
+                  "value": "audit_events",
+                  "description": "Counter table. Repeat table_name, group_type and group_id once per counter; they are paired by position (max 50)."
+                },
+                {
+                  "key": "group_type",
+                  "value": "global",
+                  "description": "global, subscription or author."
+                },
+                {
+                  "key": "table_name",
+                  "value": "errors"
+                },
+                {
+                  "key": "group_type",
+                  "value": "global"
+                },
+                {
+                  "key": "group_id",
+                  "value": "",
+                  "description": "Optional. Omit for all-global requests; otherwise send one per counter, empty for the global counter.",
+                  "disabled": true
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Returns the requested totals in order\", () => {",
+                  "  pm.response.to.have.status(200);",
+                  "  const { items } = pm.response.json();",
+                  "  pm.expect(items.map(i => i.table_name)).to.eql([\"audit_events\", \"errors\"]);",
+                  "  items.forEach(i => pm.expect(i.total).to.be.a(\"number\"));",
                   "});"
                 ]
               }
@@ -1547,13 +1612,13 @@
                   }
                 ],
                 "url": {
-                  "raw": "{{base_url}}/v1/backoffice/users?limit=50",
+                  "raw": "{{base_url}}/v1/user_manager/users?limit=50",
                   "host": [
                     "{{base_url}}"
                   ],
                   "path": [
                     "v1",
-                    "backoffice",
+                    "user_manager",
                     "users"
                   ],
                   "query": [
@@ -1602,13 +1667,13 @@
                   }
                 ],
                 "url": {
-                  "raw": "{{base_url}}/v1/backoffice/users/me",
+                  "raw": "{{base_url}}/v1/user_manager/users/me",
                   "host": [
                     "{{base_url}}"
                   ],
                   "path": [
                     "v1",
-                    "backoffice",
+                    "user_manager",
                     "users",
                     "me"
                   ]
@@ -1642,13 +1707,13 @@
                   }
                 ],
                 "url": {
-                  "raw": "{{base_url}}/v1/backoffice/users/name",
+                  "raw": "{{base_url}}/v1/user_manager/users/name",
                   "host": [
                     "{{base_url}}"
                   ],
                   "path": [
                     "v1",
-                    "backoffice",
+                    "user_manager",
                     "users",
                     "name"
                   ],
@@ -1690,13 +1755,13 @@
                   }
                 ],
                 "url": {
-                  "raw": "{{base_url}}/v1/backoffice/users",
+                  "raw": "{{base_url}}/v1/user_manager/users",
                   "host": [
                     "{{base_url}}"
                   ],
                   "path": [
                     "v1",
-                    "backoffice",
+                    "user_manager",
                     "users"
                   ],
                   "variable": []
@@ -2918,13 +2983,13 @@
               }
             ],
             "url": {
-              "raw": "{{base_url}}/v1/backoffice/subscriptions?limit=50",
+              "raw": "{{base_url}}/v1/user_manager/subscriptions?limit=50",
               "host": [
                 "{{base_url}}"
               ],
               "path": [
                 "v1",
-                "backoffice",
+                "user_manager",
                 "subscriptions"
               ],
               "query": [
@@ -3120,12 +3185,13 @@
             "method": "GET",
             "header": [],
             "url": {
-              "raw": "{{base_url}}/oidc/authorize",
+              "raw": "{{base_url}}/v1/oauth2/authorize",
               "host": [
                 "{{base_url}}"
               ],
               "path": [
-                "oidc",
+                "v1",
+                "oauth2",
                 "authorize"
               ],
               "query": [
@@ -3187,12 +3253,13 @@
               }
             ],
             "url": {
-              "raw": "{{base_url}}/oidc/token",
+              "raw": "{{base_url}}/v1/oauth2/token",
               "host": [
                 "{{base_url}}"
               ],
               "path": [
-                "oidc",
+                "v1",
+                "oauth2",
                 "token"
               ],
               "variable": []
@@ -3244,12 +3311,13 @@
             "method": "GET",
             "header": [],
             "url": {
-              "raw": "{{base_url}}/oidc/jwks",
+              "raw": "{{base_url}}/v1/oauth2/jwks",
               "host": [
                 "{{base_url}}"
               ],
               "path": [
-                "oidc",
+                "v1",
+                "oauth2",
                 "jwks"
               ]
             }
@@ -3274,13 +3342,13 @@
             "method": "GET",
             "header": [],
             "url": {
-              "raw": "{{base_url}}/v1/oidc/callback/:idp_id?code=&state=",
+              "raw": "{{base_url}}/v1/oauth2/callback/:idp_id?code=&state=",
               "host": [
                 "{{base_url}}"
               ],
               "path": [
                 "v1",
-                "oidc",
+                "oauth2",
                 "callback",
                 ":idp_id"
               ],

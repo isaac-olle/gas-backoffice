@@ -15,8 +15,8 @@ Projecte Go seguint DDD minimalista, sense Temporal. Tres bounded contexts princ
 Flows cross-BC a `internal/flows/` (encara no implementat a `dev`; vegeu secció "Flows" més avall). Servidor HTTP amb Gin a `internal/server/`.
 
 Estructura del servidor:
-- `server/route_providers/` — un fitxer per "user" (`admins.go`, `users.go`, `clients.go`), tots al mateix package `route_providers`. Defineixen quins endpoints existeixen i apunten als handlers.
-- `server/handlers/admins|users|clients/` — carpetes separades per "user", cada una amb un `handler.go` que conté la lògica HTTP dels endpoints.
+- `server/<bc>/route_provider.go` — un per bounded context (`user_manager`, `backoffice`, `audit`, `protocol`) amb prefix `/v1/<bc>` (protocol: `/v1/oauth2`); `server/route_registrar.go` els registra. Vegeu ADR-023.
+- `server/<bc>/handlers/` i `server/<bc>/middleware/` — lògica HTTP pròpia del BC; el que usen diversos BCs va a `server/shared/`.
 
 ---
 

@@ -18,7 +18,7 @@ Other providers:
 
 Options:
   --env-file PATH       Load Bash environment settings before command-line overrides
-  --redirect-uri URL    Default: API_BASE_URL/v1/oidc/callback/REFERENCE_NAME
+  --redirect-uri URL    Default: API_BASE_URL/v1/oauth2/callback/REFERENCE_NAME
   --reference-name NAME Default: microsoft
   --name NAME           Default: Microsoft
   --scopes "..."        Default: "openid email profile"
@@ -104,7 +104,7 @@ elif [[ -z "$discovery_url" ]]; then
   [[ "$tenant_id" != '00000000-0000-0000-0000-000000000000' ]] || die 'Tenant ID must not be empty.'
   discovery_url="https://login.microsoftonline.com/$tenant_id/v2.0/.well-known/openid-configuration"
 fi
-redirect_uri="${redirect_uri:-$api_base_url/v1/oidc/callback/$reference_name}"
+redirect_uri="${redirect_uri:-$api_base_url/v1/oauth2/callback/$reference_name}"
 
 if [[ -z "$metadata" ]]; then
   [[ "$discovery_url" =~ ^https?:// ]] || die 'Discovery URL must use HTTP(S).'

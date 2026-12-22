@@ -7,6 +7,10 @@ import (
 	"testing"
 
 	"github.com/google/uuid"
+	"github.com/isaac-olle/gas-backoffice/internal/bounded_contexts/backoffice/clients"
+	clientInfra "github.com/isaac-olle/gas-backoffice/internal/bounded_contexts/backoffice/clients/infrastructure"
+	"github.com/isaac-olle/gas-backoffice/internal/bounded_contexts/backoffice/protected_resources"
+	prInfra "github.com/isaac-olle/gas-backoffice/internal/bounded_contexts/backoffice/protected_resources/infrastructure"
 	"github.com/isaac-olle/gas-backoffice/internal/shared/domain/vo/ids"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
@@ -60,8 +64,7 @@ func BackofficeClient(t *testing.T, pool *pgxpool.Pool, subscriptionID ids.Subsc
 	t.Cleanup(func() {
 		_, _ = pool.Exec(ctx, `DELETE FROM backoffice.clients WHERE id = $1`, clientID.String())
 	})
-	if _, err := pool.Exec(ctx, `INSERT INTO backoffice.clients (id,name,subscription_id) VALUES ($1,$2,$3)`,
-		clientID.String(), "Integration Client", subscriptionID.String()); err != nil {
+	if err := InsertClient(ctx, pool, clientID.String(), "Integration Client", subscriptionID.String()); err != nil {
 		t.Fatalf("insert integration client: %v", err)
 	}
 	return clientID
@@ -72,16 +75,43 @@ func ProtectedResource(t *testing.T, pool *pgxpool.Pool) (subscriptionID, protec
 	t.Helper()
 	_, subscriptionID = BackofficeSubscription(t, pool)
 	protectedResourceID = uuid.NewString()
-	if _,
-		err := pool.Exec(context.Background(),
-		`INSERT INTO backoffice.protected_resources (id,name,subscription_id) VALUES ($1,$2,$3)`,
-		protectedResourceID,
-		"Integration Resource",
-		subscriptionID); err != nil {
+	if err := InsertProtectedResource(context.Background(), pool, protectedResourceID, "Integration Resource", subscriptionID); err != nil {
 		t.Fatalf("insert integration protected resource: %v", err)
 	}
 	t.Cleanup(func() {
 		_, _ = pool.Exec(context.Background(), `DELETE FROM backoffice.protected_resources WHERE id=$1`, protectedResourceID)
 	})
 	return subscriptionID, protectedResourceID
+}
+
+func InsertClient(ctx context.Context, pool *pgxpool.Pool, rawID, name, rawSubscription string) error {
+	id, err := ids.NewClientIdFromString(rawID)
+	if err != nil {
+		return err
+	}
+	sub, err := ids.NewSubscriptionIdFromString(rawSubscription)
+	if err != nil {
+		return err
+	}
+	client, err := clients.NewClient(id, name, clients.NewOwnership(sub), nil, []string{"client_credentials"}, false, false)
+	if err != nil {
+		return err
+	}
+	return clientInfra.NewPostgresClientRepository(pool).Insert(ctx, client)
+}
+
+func InsertProtectedResource(ctx context.Context, pool *pgxpool.Pool, rawID, name, rawSubscription string) error {
+	id, err := ids.NewProtectedResourceIdFromString(rawID)
+	if err != nil {
+		return err
+	}
+	sub, err := ids.NewSubscriptionIdFromString(rawSubscription)
+	if err != nil {
+		return err
+	}
+	resource, err := protected_resources.NewProtectedResource(id, name, protected_resources.NewOwnership(sub), false)
+	if err != nil {
+		return err
+	}
+	return prInfra.NewPostgresProtectedResourceRepository(pool).Insert(ctx, resource)
 }

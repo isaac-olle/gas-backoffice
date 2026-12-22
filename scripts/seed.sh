@@ -37,16 +37,10 @@ replace_seed_value() {
 	payload="${payload//"$marker"/$value}"
 }
 
-for name in \
-	SEED_ADMIN_NAME SEED_ADMIN_EMAIL SEED_SUBSCRIPTION_NAME \
-	GAS_BACKOFFICE_PROTECTED_RESOURCE_ID GAS_BACKOFFICE_OPENID_SCOPE_ID \
-	GAS_BACKOFFICE_EMAIL_SCOPE_ID GAS_BACKOFFICE_PROFILE_SCOPE_ID \
-	GAS_BACKOFFICE_CLIENT_ID GAS_BACKOFFICE_CLIENT_REDIRECT_URI GAS_BACKOFFICE_CLIENT_SECRET \
-	GOOGLE_IDP_ID GOOGLE_ISSUER GOOGLE_CLIENT_ID GOOGLE_CLIENT_SECRET \
-	GOOGLE_AUTHORIZATION_ENDPOINT GOOGLE_TOKEN_ENDPOINT GOOGLE_USERINFO_ENDPOINT \
-	GOOGLE_JWKS_URI BACKOFFICE_REDIRECT_URI; do
+while IFS= read -r marker; do
+	name="${marker:2:${#marker}-3}"
 	replace_seed_value "$name"
-done
+done < <(grep -oE '\$\{[A-Z][A-Z0-9_]*\}' seed.json | sort -u)
 
 payload_file="$(mktemp)"
 response_file="$(mktemp)"
@@ -60,7 +54,7 @@ status="$(curl --silent --show-error \
   --header "Authorization: Bearer $SEED_TOKEN" \
   --header 'Content-Type: application/json' \
   --data-binary "@$payload_file" \
-  "${API_BASE_URL%/}/v1/seed")"
+  "${USER_MANAGER_URL%/}/v1/seed")"
 
 if [[ "$status" != "201" ]]; then
   echo "Seed failed with HTTP $status:" >&2

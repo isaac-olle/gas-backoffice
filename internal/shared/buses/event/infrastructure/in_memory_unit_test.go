@@ -10,7 +10,7 @@ import (
 	"github.com/isaac-olle/gas-backoffice/internal/shared/buses/event"
 	"github.com/isaac-olle/gas-backoffice/internal/shared/buses/event/infrastructure"
 	"github.com/isaac-olle/gas-backoffice/internal/shared/buses/event/infrastructure/failover_strategies"
-	"github.com/isaac-olle/gas-backoffice/internal/shared/events/backoffice"
+	userManagerEvents "github.com/isaac-olle/gas-backoffice/internal/shared/events/user_manager"
 	"github.com/isaac-olle/gas-backoffice/internal/shared/logger"
 	"github.com/isaac-olle/gas-backoffice/internal/shared/workers"
 	"github.com/stretchr/testify/require"
@@ -62,8 +62,8 @@ func TestInMemoryAddSubscriberReceivesEveryEventType(t *testing.T) {
 		return nil
 	})))
 
-	created := backoffice.NewSubscriptionMemberAdded("subscription", "user", "member")
-	removed := backoffice.NewSubscriptionMemberRemoved("subscription", "user")
+	created := userManagerEvents.NewSubscriptionMemberAdded("subscription", "user", "member")
+	removed := userManagerEvents.NewSubscriptionMemberRemoved("subscription", "user")
 	require.NoError(t, bus.Publish(t.Context(), []event.Event{created, removed}))
 	require.NoError(t, bus.GracefulStop(t.Context()))
 	require.Len(t, received, 2)
@@ -80,7 +80,7 @@ func TestInMemoryPublishesWithoutWaitingAndRecordsOnlyExhaustedRetries(t *testin
 	firstRetried := make(chan struct{})
 	firstCalls, secondCalls := 0, 0
 	recorded := make(chan error, 1)
-	evt := backoffice.NewSubscriptionMemberRemoved("subscription", "user")
+	evt := userManagerEvents.NewSubscriptionMemberRemoved("subscription", "user")
 	failed := failedEventsFunc(func(_ context.Context, failedEvent event.Event, _ string, err error) error {
 		if failedEvent.Id() == evt.Id() {
 			recorded <- err
@@ -88,7 +88,7 @@ func TestInMemoryPublishesWithoutWaitingAndRecordsOnlyExhaustedRetries(t *testin
 		return nil
 	})
 	bus, registry := newInMemoryBus(nil, workers.NewPool(2), failed, 2, 0, logger.DummyLogger{})
-	require.NoError(t, registry.Register(event.NewInMemorySubscriber("first", func(ctx context.Context, _ backoffice.SubscriptionMemberRemoved) error {
+	require.NoError(t, registry.Register(event.NewInMemorySubscriber("first", func(ctx context.Context, _ userManagerEvents.SubscriptionMemberRemoved) error {
 		firstCalls++
 		if firstCalls == 1 {
 			close(firstStarted)
@@ -98,7 +98,7 @@ func TestInMemoryPublishesWithoutWaitingAndRecordsOnlyExhaustedRetries(t *testin
 		close(firstRetried)
 		return nil
 	})))
-	require.NoError(t, registry.Register(event.NewInMemorySubscriber("second", func(context.Context, backoffice.SubscriptionMemberRemoved) error {
+	require.NoError(t, registry.Register(event.NewInMemorySubscriber("second", func(context.Context, userManagerEvents.SubscriptionMemberRemoved) error {
 		secondCalls++
 		if secondCalls == 1 {
 			close(secondStarted)
@@ -158,8 +158,8 @@ func TestInMemoryShutdownRejectsPublicationsAndWaitsForAcceptedDeliveries(t *tes
 			received <- evt.Id()
 			return nil
 		})))
-		first := backoffice.NewSubscriptionMemberRemoved("subscription", "first")
-		second := backoffice.NewSubscriptionMemberRemoved("subscription", "second")
+		first := userManagerEvents.NewSubscriptionMemberRemoved("subscription", "first")
+		second := userManagerEvents.NewSubscriptionMemberRemoved("subscription", "second")
 		ctx, cancel := context.WithCancel(t.Context())
 		require.NoError(t, bus.Publish(ctx, []event.Event{first, second}))
 		cancel()
@@ -174,7 +174,7 @@ func TestInMemoryShutdownRejectsPublicationsAndWaitsForAcceptedDeliveries(t *tes
 			returnedEarly = true
 		default:
 		}
-		late := backoffice.NewSubscriptionMemberRemoved("subscription", "late")
+		late := userManagerEvents.NewSubscriptionMemberRemoved("subscription", "late")
 		publishErr := bus.Publish(t.Context(), []event.Event{late})
 		close(release)
 		require.False(t, returnedEarly, "shutdown returned before accepted deliveries finished: %v", shutdownErr)
@@ -193,14 +193,14 @@ func TestInMemoryShutdownRejectsEventsImmediately(t *testing.T) {
 		bus, registry := newInMemoryBus(nil, workers.NewPool(1), nil,
 			0, 0, logger.DummyLogger{})
 		release := make(chan struct{})
-		require.NoError(t, registry.Register(event.NewInMemorySubscriber("audit", func(context.Context, backoffice.SubscriptionMemberRemoved) error {
+		require.NoError(t, registry.Register(event.NewInMemorySubscriber("audit", func(context.Context, userManagerEvents.SubscriptionMemberRemoved) error {
 			<-release
 			return nil
 		})))
 		shutdownDone := make(chan error, 1)
 		go func() { shutdownDone <- bus.GracefulStop(t.Context()) }()
 		synctest.Wait()
-		evt := backoffice.NewSubscriptionMemberRemoved("subscription", "user")
+		evt := userManagerEvents.NewSubscriptionMemberRemoved("subscription", "user")
 		require.ErrorIs(t, bus.Publish(t.Context(), []event.Event{evt}), infrastructure.ErrEventBusClosed)
 		require.NoError(t, <-shutdownDone)
 		close(release)
@@ -222,11 +222,11 @@ func TestInMemoryShutdownWaitsForFailureWriteInProgress(t *testing.T) {
 		bus, registry := newInMemoryBus(nil, workers.NewPool(1), failed,
 			3, time.Hour, logger.DummyLogger{})
 		attempts := 0
-		require.NoError(t, registry.Register(event.NewInMemorySubscriber("audit", func(context.Context, backoffice.SubscriptionMemberRemoved) error {
+		require.NoError(t, registry.Register(event.NewInMemorySubscriber("audit", func(context.Context, userManagerEvents.SubscriptionMemberRemoved) error {
 			attempts++
 			return errors.New("audit unavailable")
 		})))
-		evt := backoffice.NewSubscriptionMemberRemoved("subscription", "user")
+		evt := userManagerEvents.NewSubscriptionMemberRemoved("subscription", "user")
 		require.NoError(t, bus.Publish(t.Context(), []event.Event{evt}))
 		require.Equal(t, "audit", <-writing)
 		shutdownDone := make(chan error, 1)
@@ -250,8 +250,8 @@ func TestInMemoryShutdownFinishesRetryAlreadyQueuedInWorkerPool(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		workerOccupied := make(chan struct{})
 		release := make(chan struct{})
-		first := backoffice.NewSubscriptionMemberRemoved("subscription", "first")
-		second := backoffice.NewSubscriptionMemberRemoved("subscription", "second")
+		first := userManagerEvents.NewSubscriptionMemberRemoved("subscription", "first")
+		second := userManagerEvents.NewSubscriptionMemberRemoved("subscription", "second")
 		var failedEvent string
 		failed := failedEventsFunc(func(_ context.Context, evt event.Event, _ string, _ error) error {
 			failedEvent = evt.Id()

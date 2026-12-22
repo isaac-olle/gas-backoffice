@@ -11,7 +11,7 @@ import (
 )
 
 // GasIdTokenVerifier verifies the id_token the gas authorization server
-// returns from /oidc/token. As an OIDC client of the gas, the backoffice
+// returns from /v1/oauth2/token. As an OIDC client of the gas, the backoffice
 // verifies it the way any integrator would: resolving the signing key from
 // the gas's published JWKS over HTTP, never from the federated IdP the user
 // logged in with nor from the key pairs inside the system.

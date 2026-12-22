@@ -2,6 +2,7 @@ package update_url
 
 import (
 	"context"
+
 	"github.com/isaac-olle/gas-backoffice/internal/shared/buses/command"
 	"github.com/isaac-olle/gas-backoffice/internal/shared/domain/vo"
 	"github.com/isaac-olle/gas-backoffice/internal/shared/domain/vo/ids"
@@ -12,15 +13,15 @@ const CommandType command.Type = "command.backoffice.protected_resource.update_u
 type Command struct {
 	protectedResourceId ids.ProtectedResourceId
 	url                 string
-	author              *vo.UserAuthor
+	owner               ids.SubscriptionId
 }
 
-func NewCommand(protectedResourceId ids.ProtectedResourceId, url string, author ...*vo.UserAuthor) *Command {
-	var a *vo.UserAuthor
-	if len(author) > 0 {
-		a = author[0]
+func NewCommand(protectedResourceId ids.ProtectedResourceId, url string, owner ...ids.SubscriptionId) *Command {
+	var o ids.SubscriptionId
+	if len(owner) > 0 {
+		o = owner[0]
 	}
-	return &Command{protectedResourceId: protectedResourceId, url: url, author: a}
+	return &Command{protectedResourceId: protectedResourceId, url: url, owner: o}
 }
 
 func (c *Command) Type() command.Type { return CommandType }
@@ -35,7 +36,7 @@ func NewCommandHandler(service *Service) *CommandHandler {
 
 func (h *CommandHandler) Handle(ctx context.Context, cmd command.Command) error {
 	if c, ok := cmd.(*Command); ok {
-		c.author, _ = vo.AuthorFromContext(ctx)
+		c.owner, _ = vo.SubscriptionOwnerFromContext(ctx)
 	}
 	return command.Process[*Command, context.Context](ctx, cmd, h.service.UpdateURL)
 }

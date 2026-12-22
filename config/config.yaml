@@ -17,6 +17,7 @@ user_manager:
 backoffice:
   url: ${BACKOFFICE_URL}
   protected_resource_id: ${GAS_BACKOFFICE_PROTECTED_RESOURCE_ID}
+  gas_subscription_id: ${GAS_SUBSCRIPTION_ID}
 
 protocol:
   url: ${PROTOCOL_URL}
@@ -28,6 +29,7 @@ security:
 
 audit:
   url: ${AUDIT_URL}
+  protected_resource_id: ${GAS_AUDIT_PROTECTED_RESOURCE_ID}
 
 databases:
   postgres: ${POSTGRES_DSN}

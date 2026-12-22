@@ -26,8 +26,8 @@ type AuthorizationURLBuilder interface {
 }
 
 // IdpStatePayload is the self-contained, encrypted "state" sent to the
-// identity provider at /oidc/authorize and decoded back at the callback by
-// create_session. It carries everything /oidc/authorize validated so nothing
+// identity provider at /v1/oauth2/authorize and decoded back at the callback by
+// create_session. It carries everything /v1/oauth2/authorize validated so nothing
 // needs to be persisted until the user actually completes the IDP login.
 type IdpStatePayload struct {
 	ClientID            string `json:"cid"`
@@ -85,4 +85,10 @@ type AccessTokenGenerator interface {
 
 type IDTokenGenerator interface {
 	GenerateIDToken(ctx context.Context, claims TokenClaims) (string, error)
+}
+
+// AudienceResolver returns the audience of the access tokens issued for a protected resource: the
+// base URL of the bounded context that serves it. Each context validates its own URL as "aud".
+type AudienceResolver interface {
+	Audience(ctx context.Context, protectedResourceId string) (string, error)
 }

@@ -9,7 +9,7 @@ import (
 	"github.com/isaac-olle/gas-backoffice/internal/shared/buses/event"
 	eventPersistance "github.com/isaac-olle/gas-backoffice/internal/shared/buses/event/infrastructure/persistance"
 	"github.com/isaac-olle/gas-backoffice/internal/shared/domain/vo/ids"
-	"github.com/isaac-olle/gas-backoffice/internal/shared/events/backoffice"
+	userManagerEvents "github.com/isaac-olle/gas-backoffice/internal/shared/events/user_manager"
 	"github.com/isaac-olle/gas-backoffice/test/integrationtest"
 	"github.com/stretchr/testify/require"
 )
@@ -17,12 +17,12 @@ import (
 func TestIntegrationPullRemovesAndRestoresEvent(t *testing.T) {
 	pool := integrationtest.Postgres(t)
 	ctx := t.Context()
-	evt := backoffice.NewSubscriptionMemberRemoved(ids.NewSubscriptionId().String(), ids.NewUserId().String())
+	evt := userManagerEvents.NewSubscriptionMemberRemoved(ids.NewSubscriptionId().String(), ids.NewUserId().String())
 	t.Cleanup(func() {
 		_, _ = pool.Exec(context.Background(), "DELETE FROM events.outbox_event_bus WHERE event_id = $1", evt.Id())
 	})
 	registry := event.NewBuilderRegistry()
-	registry.Register(backoffice.SubscriptionMemberRemovedType, backoffice.NewSubscriptionMemberRemovedBuilder())
+	registry.Register(userManagerEvents.SubscriptionMemberRemovedType, userManagerEvents.NewSubscriptionMemberRemovedBuilder())
 	repository := eventPersistance.NewOutboxRepository(pool, registry)
 	require.NoError(t, repository.Save(ctx, []event.Event{evt}))
 
@@ -39,12 +39,12 @@ func TestIntegrationPullRemovesAndRestoresEvent(t *testing.T) {
 func TestIntegrationPullReportsCorruptEvent(t *testing.T) {
 	pool := integrationtest.Postgres(t)
 	ctx := t.Context()
-	evt := backoffice.NewSubscriptionMemberRemoved(ids.NewSubscriptionId().String(), ids.NewUserId().String())
+	evt := userManagerEvents.NewSubscriptionMemberRemoved(ids.NewSubscriptionId().String(), ids.NewUserId().String())
 	t.Cleanup(func() {
 		_, _ = pool.Exec(context.Background(), "DELETE FROM events.outbox_event_bus WHERE event_id = $1", evt.Id())
 	})
 	registry := event.NewBuilderRegistry()
-	registry.Register(backoffice.SubscriptionMemberRemovedType, backoffice.NewSubscriptionMemberRemovedBuilder())
+	registry.Register(userManagerEvents.SubscriptionMemberRemovedType, userManagerEvents.NewSubscriptionMemberRemovedBuilder())
 	repository := eventPersistance.NewOutboxRepository(pool, registry)
 	require.NoError(t, repository.Save(ctx, []event.Event{evt}))
 	_, err := pool.Exec(ctx, `UPDATE events.outbox_event_bus SET payload = '{"data":[]}' WHERE event_id = $1`, evt.Id())

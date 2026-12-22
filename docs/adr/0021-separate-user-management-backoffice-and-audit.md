@@ -33,7 +33,7 @@ Move users, subscriptions, subscription members, and sessions from `backoffice` 
 
 Keep cross-schema subscription foreign keys and the identity provider projection in the same database. The shared totals projection stays in `backoffice.totals` under its existing keys. The timestamp trigger function, protocol, security, seed, and outbox storage keep their existing locations.
 
-Deployment applies migrations before it replaces API instances. The migration creates writable, security-invoker views under the former names so the previous API and new API can address the same rows during rollout. The new repositories use the owning schemas. Drop the compatibility views in a later migration once consumers of the old names have been retired. The down migration removes the views and moves the original tables back. Roll back the application before applying the down migration.
+The clean-install baseline creates each table directly in its owning schema. The pre-production migration used temporary views during the schema split; deployments from the baseline use the final names.
 
 ## Alternatives considered
 
@@ -41,4 +41,8 @@ Moving packages alone would clarify Go responsibilities while leaving database n
 
 ## Verification
 
-The route registration test checks the existing public paths across all three providers. A disposable PostgreSQL instance verified that the migration preserves existing rows and the resource-to-subscription foreign key. The application role could read and write through both the previous and current names. The down migration restored access through the original names. Focused integration tests passed for authentication storage, subscriptions, audit, and the subscription deletion cascade through the outbox.
+The route registration test checks the existing public paths across all three providers. During the original schema split, a disposable PostgreSQL instance verified that the migration preserved existing rows and the resource-to-subscription foreign key. The application role could read and write through both the previous and current names. The down migration restored access through the original names. Focused integration tests passed for authentication storage, subscriptions, audit, and the subscription deletion cascade through the outbox.
+
+## Follow-up: public paths (ADR-023)
+
+The providers no longer share `/v1/backoffice`; each context uses `/v1/<bounded_context>` ([ADR-023](0023-organize-the-http-server-by-bounded-context.md)).

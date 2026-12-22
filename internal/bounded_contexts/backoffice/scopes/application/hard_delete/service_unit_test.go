@@ -9,7 +9,6 @@ import (
 	"github.com/isaac-olle/gas-backoffice/internal/shared/buses/event"
 	eventmocks "github.com/isaac-olle/gas-backoffice/internal/shared/buses/event/mocks"
 	ids2 "github.com/isaac-olle/gas-backoffice/internal/shared/domain/vo/ids"
-	sharedDomainServices "github.com/isaac-olle/gas-backoffice/internal/shared/domain_services"
 	backofficeEvents "github.com/isaac-olle/gas-backoffice/internal/shared/events/backoffice"
 
 	"github.com/stretchr/testify/assert"
@@ -23,7 +22,7 @@ import (
 )
 
 func newService(finder *domain_services.ScopeFinder, repo *scopemocks.MockRepository, bus *eventmocks.MockBus) *hard_delete.Service {
-	return hard_delete.NewService(finder, repo, bus, sharedDomainServices.NewSubscriptionAuthorizer())
+	return hard_delete.NewService(finder, repo, bus)
 }
 
 func TestHardDelete(t *testing.T) {
@@ -45,7 +44,7 @@ func TestHardDelete(t *testing.T) {
 		finder := domain_services.NewScopeFinder(repo)
 		svc := newService(finder, repo, bus)
 
-		cmd := aCommand(t, withScopeId(scopeId), withAuthor(authorFor(t, subscriptionId)))
+		cmd := aCommand(t, withScopeId(scopeId), withOwner(subscriptionId))
 		require.NoError(t, svc.HardDelete(context.Background(), cmd))
 		assert.Equal(t, scopeId.String(), scope.ToPrimitives().Id)
 	})
@@ -60,13 +59,13 @@ func TestHardDelete(t *testing.T) {
 
 		finder := domain_services.NewScopeFinder(repo)
 		svc := newService(finder, repo, bus)
-		cmd := aCommand(t, withScopeId(scopeId), withAuthor(authorFor(t, subscriptionId)))
+		cmd := aCommand(t, withScopeId(scopeId), withOwner(subscriptionId))
 		err := svc.HardDelete(context.Background(), cmd)
 
 		assert.Error(t, err)
 	})
 
-	t.Run("returns forbidden when author lacks subscription access", func(t *testing.T) {
+	t.Run("returns forbidden when owner lacks subscription access", func(t *testing.T) {
 		t.Parallel()
 		repo := scopemocks.NewMockRepository(t)
 		bus := eventmocks.NewMockBus(t)
@@ -76,7 +75,7 @@ func TestHardDelete(t *testing.T) {
 
 		finder := domain_services.NewScopeFinder(repo)
 		svc := newService(finder, repo, bus)
-		cmd := aCommand(t, withScopeId(scopeId), withAuthor(authorFor(t, ids2.NewSubscriptionId())))
+		cmd := aCommand(t, withScopeId(scopeId), withOwner(ids2.NewSubscriptionId()))
 		err := svc.HardDelete(context.Background(), cmd)
 
 		assertErrCode(t, err, scopes.ErrInvalidOwnership)
@@ -104,7 +103,7 @@ func TestHardDelete(t *testing.T) {
 				repo.EXPECT().
 					SearchById(mock.Anything, mock.Anything).
 					Return(scope, nil)
-				return aCommand(t, withScopeId(scopeId), withAuthor(authorFor(t, subscriptionId)))
+				return aCommand(t, withScopeId(scopeId), withOwner(subscriptionId))
 			},
 			wantCode: scopes.ErrSystemResource,
 		},
@@ -118,7 +117,7 @@ func TestHardDelete(t *testing.T) {
 				repo.EXPECT().
 					HardDelete(mock.Anything, mock.Anything).
 					Return(fmt.Errorf("db error"))
-				return aCommand(t, withScopeId(scopeId), withAuthor(authorFor(t, subscriptionId)))
+				return aCommand(t, withScopeId(scopeId), withOwner(subscriptionId))
 			},
 			wantCode: scopes.ErrScopeNotSaved,
 		},

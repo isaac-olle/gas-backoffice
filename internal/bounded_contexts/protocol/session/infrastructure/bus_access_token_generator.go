@@ -10,19 +10,24 @@ import (
 )
 
 type BusAccessTokenGenerator struct {
-	queryBus query.Bus
+	queryBus  query.Bus
+	audiences session.AudienceResolver
 }
 
-func NewBusAccessTokenGenerator(queryBus query.Bus) *BusAccessTokenGenerator {
-	return &BusAccessTokenGenerator{queryBus: queryBus}
+func NewBusAccessTokenGenerator(queryBus query.Bus, audiences session.AudienceResolver) *BusAccessTokenGenerator {
+	return &BusAccessTokenGenerator{queryBus: queryBus, audiences: audiences}
 }
 
 func (g *BusAccessTokenGenerator) GenerateAccessToken(
 	ctx context.Context,
 	claims session.TokenClaims,
 ) (string, error) {
+	audience, err := g.audiences.Audience(ctx, claims.ProtectedResourceId)
+	if err != nil {
+		return "", fmt.Errorf("resolve access token audience: %w", err)
+	}
 	qry := generateJwtByPrId.NewQuery(claims.ProtectedResourceId, claims.Subject, session.AccessTokenTTL).
-		WithAudience(claims.ProtectedResourceId).
+		WithAudience(audience).
 		WithExtraClaim("client_id", claims.ClientID).
 		WithExtraClaim("scope", claims.Scope)
 	if claims.GrantType == "client_credentials" {

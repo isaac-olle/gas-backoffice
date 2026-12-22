@@ -9,7 +9,7 @@ import (
 	"github.com/isaac-olle/gas-backoffice/internal/bounded_contexts/backoffice/protected_resources/vos"
 	"github.com/isaac-olle/gas-backoffice/internal/shared/app_errors"
 	"github.com/isaac-olle/gas-backoffice/internal/shared/buses/event"
-	sharedDomainServices "github.com/isaac-olle/gas-backoffice/internal/shared/domain_services"
+	"github.com/isaac-olle/gas-backoffice/internal/shared/domain/vo/ids"
 	"github.com/isaac-olle/gas-backoffice/internal/shared/persistance"
 )
 
@@ -17,16 +17,14 @@ type Service struct {
 	finder     *domain_services.ProtectedResourceFinder
 	repository protected_resources.Repository
 	eventBus   event.Bus
-	authorizer *sharedDomainServices.SubscriptionAuthorizer
 }
 
 func NewService(
 	finder *domain_services.ProtectedResourceFinder,
 	repository protected_resources.Repository,
 	eventBus event.Bus,
-	authorizer *sharedDomainServices.SubscriptionAuthorizer,
 ) *Service {
-	return &Service{finder: finder, repository: repository, eventBus: eventBus, authorizer: authorizer}
+	return &Service{finder: finder, repository: repository, eventBus: eventBus}
 }
 
 func (s *Service) UpdateURL(ctx context.Context, cmd *Command) error {
@@ -39,7 +37,7 @@ func (s *Service) UpdateURL(ctx context.Context, cmd *Command) error {
 	if err != nil {
 		return app_errors.AddTrace(err)
 	}
-	if err = s.authorizer.Check(pr, cmd.author); err != nil {
+	if err = pr.EnsureSubscriptionAccess([]ids.SubscriptionId{cmd.owner}); err != nil {
 		return app_errors.AddTrace(err)
 	}
 	if pr.IsSystemResource() {

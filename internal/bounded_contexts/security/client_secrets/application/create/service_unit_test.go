@@ -17,9 +17,7 @@ import (
 	"github.com/isaac-olle/gas-backoffice/internal/shared/app_errors"
 	"github.com/isaac-olle/gas-backoffice/internal/shared/buses/event"
 	eventmocks "github.com/isaac-olle/gas-backoffice/internal/shared/buses/event/mocks"
-	"github.com/isaac-olle/gas-backoffice/internal/shared/domain/vo"
 	ids2 "github.com/isaac-olle/gas-backoffice/internal/shared/domain/vo/ids"
-	sharedDomainServices "github.com/isaac-olle/gas-backoffice/internal/shared/domain_services"
 	securityEvents "github.com/isaac-olle/gas-backoffice/internal/shared/events/security"
 )
 
@@ -31,7 +29,7 @@ func assertErrCode(t *testing.T, err error, code app_errors.ErrorCode) {
 }
 
 func newService(repo client_secrets.Repository, hasher client_secrets.SecretHasher, bus event.Bus, projection *client_projection.ClientProjection) *create.Service {
-	return create.NewService(&fakeClientProjectionRepository{projection: projection}, repo, hasher, bus, sharedDomainServices.NewSubscriptionAuthorizer())
+	return create.NewService(&fakeClientProjectionRepository{projection: projection}, repo, hasher, bus)
 }
 
 func newClientId(t *testing.T) ids2.ClientId {
@@ -46,14 +44,6 @@ func newSecretId(t *testing.T) ids2.ClientSecretId {
 	id, err := ids2.NewClientSecretIdFromString(uuid.New().String())
 	require.NoError(t, err)
 	return id
-}
-
-func authorFor(t *testing.T, subscriptionId ids2.SubscriptionId) *vo.UserAuthor {
-	t.Helper()
-	author, err := vo.NewUserAuthorWithMemberships(ids2.NewUserId().String(), ids2.NewUserId().String(), vo.SubscriptionUserRole,
-		[]vo.SubscriptionMembership{{SubscriptionId: subscriptionId, SubscriptionRole: vo.UserSubscriptionRole}})
-	require.NoError(t, err)
-	return author
 }
 
 func TestCreateClientSecretService_HappyPath(t *testing.T) {
@@ -81,7 +71,7 @@ func TestCreateClientSecretService_HappyPath(t *testing.T) {
 
 	svc := newService(repo, &mockSecretHasher{hash: hashedSecret}, bus, aClientProjection(clientId, subscriptionId))
 
-	cmd := create.NewCommand(id, clientId, plainSecret, authorFor(t, subscriptionId))
+	cmd := create.NewCommand(id, clientId, plainSecret, subscriptionId)
 	require.NoError(t, svc.Create(context.Background(), cmd))
 
 	require.NotNil(t, savedCS)
@@ -106,7 +96,7 @@ func TestCreateClientSecretService_ErrorCases(t *testing.T) {
 
 	tests := []struct {
 		name        string
-		author      func(t *testing.T) *vo.UserAuthor
+		owner       func(t *testing.T) ids2.SubscriptionId
 		plainSecret string
 		hasher      *mockSecretHasher
 		noClient    bool
@@ -115,36 +105,36 @@ func TestCreateClientSecretService_ErrorCases(t *testing.T) {
 	}{
 		{
 			name:        "returns not found when client does not exist",
-			author:      func(t *testing.T) *vo.UserAuthor { return authorFor(t, subscriptionId) },
+			owner:       func(t *testing.T) ids2.SubscriptionId { return subscriptionId },
 			plainSecret: "plain",
 			hasher:      &mockSecretHasher{hash: "hash"},
 			noClient:    true,
 			wantErrCode: client_secrets.ErrClientSecretNotCreated,
 		},
 		{
-			name:        "returns forbidden when author lacks subscription access",
-			author:      func(t *testing.T) *vo.UserAuthor { return authorFor(t, ids2.NewSubscriptionId()) },
+			name:        "returns forbidden when owner lacks subscription access",
+			owner:       func(t *testing.T) ids2.SubscriptionId { return ids2.NewSubscriptionId() },
 			plainSecret: "plain",
 			hasher:      &mockSecretHasher{hash: "hash"},
-			wantErrCode: sharedDomainServices.SubscriptionAccessDenied,
+			wantErrCode: "SUBSCRIPTION_ACCESS_DENIED",
 		},
 		{
 			name:        "rejects empty plain secret",
-			author:      func(t *testing.T) *vo.UserAuthor { return authorFor(t, subscriptionId) },
+			owner:       func(t *testing.T) ids2.SubscriptionId { return subscriptionId },
 			plainSecret: "",
 			hasher:      &mockSecretHasher{hash: "hash"},
 			wantErrCode: client_secrets.ErrClientSecretNotCreated,
 		},
 		{
 			name:        "propagates hasher error",
-			author:      func(t *testing.T) *vo.UserAuthor { return authorFor(t, subscriptionId) },
+			owner:       func(t *testing.T) ids2.SubscriptionId { return subscriptionId },
 			plainSecret: "plain",
 			hasher:      &mockSecretHasher{err: errors.New("hash failed")},
 			wantErrCode: client_secrets.ErrClientSecretNotCreated,
 		},
 		{
 			name:        "wraps repository save error",
-			author:      func(t *testing.T) *vo.UserAuthor { return authorFor(t, subscriptionId) },
+			owner:       func(t *testing.T) ids2.SubscriptionId { return subscriptionId },
 			plainSecret: "plain",
 			hasher:      &mockSecretHasher{hash: "hash"},
 			setupRepo: func(repo *csmocks.MockRepository) {
@@ -173,7 +163,7 @@ func TestCreateClientSecretService_ErrorCases(t *testing.T) {
 
 			svc := newService(repo, tc.hasher, bus, projection)
 
-			cmd := create.NewCommand(newSecretId(t), clientId, tc.plainSecret, tc.author(t))
+			cmd := create.NewCommand(newSecretId(t), clientId, tc.plainSecret, tc.owner(t))
 			err := svc.Create(context.Background(), cmd)
 
 			assertErrCode(t, err, tc.wantErrCode)

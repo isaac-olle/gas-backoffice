@@ -8,7 +8,7 @@ import (
 	"github.com/isaac-olle/gas-backoffice/internal/shared/buses/event"
 	"github.com/isaac-olle/gas-backoffice/internal/shared/buses/event/infrastructure"
 	"github.com/isaac-olle/gas-backoffice/internal/shared/buses/event/infrastructure/failover_strategies"
-	"github.com/isaac-olle/gas-backoffice/internal/shared/events/backoffice"
+	userManagerEvents "github.com/isaac-olle/gas-backoffice/internal/shared/events/user_manager"
 	"github.com/stretchr/testify/require"
 )
 
@@ -33,7 +33,7 @@ func (f strategyFunc) ManageEvent(ctx context.Context, evt event.Event, id strin
 func TestRetryStopsWhenRecordingFails(t *testing.T) {
 	t.Parallel()
 
-	evt := backoffice.NewSubscriptionMemberRemoved("subscription", "user")
+	evt := userManagerEvents.NewSubscriptionMemberRemoved("subscription", "user")
 	cause := errors.New("subscriber failed")
 	recordErr := errors.New("cannot record failure")
 	var attempts []int
@@ -54,8 +54,8 @@ func TestRetryStopsWhenRecordingFails(t *testing.T) {
 func TestRetryReportsClosedSenderToFinalFailoverAfterFailedAttempt(t *testing.T) {
 	t.Parallel()
 
-	evt := backoffice.NewSubscriptionMemberRemoved("subscription", "user")
-	sub := event.NewInMemorySubscriber("audit", func(context.Context, backoffice.SubscriptionMemberRemoved) error {
+	evt := userManagerEvents.NewSubscriptionMemberRemoved("subscription", "user")
+	sub := event.NewInMemorySubscriber("audit", func(context.Context, userManagerEvents.SubscriptionMemberRemoved) error {
 		return nil
 	})
 	registry := infrastructure.NewInMemorySubscriberRegistry()

@@ -6,46 +6,29 @@ import (
 	"github.com/isaac-olle/gas-backoffice/internal/bounded_contexts/backoffice/clients"
 	"github.com/isaac-olle/gas-backoffice/internal/shared/app_errors"
 	"github.com/isaac-olle/gas-backoffice/internal/shared/domain/criteria"
-	sharedDomainServices "github.com/isaac-olle/gas-backoffice/internal/shared/domain_services"
 )
 
-// Service lists clients visible to the caller's allowed subscriptions.
+// Service lists clients visible to the caller's subscription.
 type Service struct {
 	totals     clients.TotalsRepository
 	repository clients.Repository
-	authorizer *sharedDomainServices.SubscriptionAuthorizer
 }
 
-func NewService(repository clients.Repository, authorizer *sharedDomainServices.SubscriptionAuthorizer, totals clients.TotalsRepository) *Service {
-	return &Service{totals: totals, repository: repository, authorizer: authorizer}
+func NewService(repository clients.Repository, totals clients.TotalsRepository) *Service {
+	return &Service{totals: totals, repository: repository}
 }
 
 func (s *Service) List(ctx context.Context, qry *Query) (any, error) {
-	filterCriteria := criteria.Criteria{Page: &qry.page}
-	allowed, allowAll, err := s.authorizer.AllowedSubscriptionIDs(qry.author)
-	if err != nil {
-		return nil, app_errors.AddTrace(err)
-	}
-	if !allowAll && len(allowed) == 0 {
-		return criteria.Page[*clients.Client]{}, nil
-	}
-	rawAllowed := make([]string, len(allowed))
-	for i, subscriptionID := range allowed {
-		rawAllowed[i] = subscriptionID.String()
-	}
-	if !allowAll {
-		filterCriteria.Filters = []criteria.Filter{{Field: "subscription_id", Operator: criteria.AnyOf, Value: rawAllowed}}
+	rawOwner := []string{qry.owner.String()}
+	filterCriteria := criteria.Criteria{
+		Page:    &qry.page,
+		Filters: []criteria.Filter{{Field: "subscription_id", Operator: criteria.AnyOf, Value: rawOwner}},
 	}
 	result, err := s.repository.Matching(ctx, filterCriteria)
 	if err != nil {
 		return nil, app_errors.InternalError(clients.ErrClientsNotListed).WithCause(err, false)
 	}
-	var total int64
-	if allowAll {
-		total, err = s.totals.Total(ctx, "global", "")
-	} else {
-		total, err = s.totals.BySubscriptions(ctx, rawAllowed)
-	}
+	total, err := s.totals.BySubscriptions(ctx, rawOwner)
 	if err != nil {
 		return nil, app_errors.InternalError(clients.ErrClientsNotListed).WithCause(err, false)
 	}

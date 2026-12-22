@@ -20,7 +20,7 @@ func TestIntegrationPostgresClientProjectionRepository(t *testing.T) {
 	ctx := context.Background()
 	_, subscriptionID := integrationtest.BackofficeSubscription(t, pool)
 	clientID := ids.NewClientId()
-	_, err := pool.Exec(ctx, `INSERT INTO backoffice.clients (id,name,subscription_id) VALUES ($1,$2,$3)`, clientID.String(), "Projection Client", subscriptionID)
+	err := integrationtest.InsertClient(ctx, pool, clientID.String(), "Projection Client", subscriptionID)
 	require.NoError(t, err)
 	t.Cleanup(func() { _, _ = pool.Exec(ctx, `DELETE FROM backoffice.clients WHERE id=$1`, clientID.String()) })
 

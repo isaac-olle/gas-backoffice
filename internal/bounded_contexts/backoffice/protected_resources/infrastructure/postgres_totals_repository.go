@@ -3,14 +3,14 @@ package infrastructure
 import (
 	"context"
 
-	pg "github.com/isaac-olle/gas-backoffice/internal/shared/persistance/infrastructure"
+	totalsInfra "github.com/isaac-olle/gas-backoffice/internal/bounded_contexts/audit/totals/infrastructure"
 )
 
 type PostgresTotalsRepository struct {
-	totalsRepository *pg.TotalsRepository
+	totalsRepository *totalsInfra.TotalsRepository
 }
 
-func NewPostgresTotalsRepository(totalsRepository *pg.TotalsRepository) *PostgresTotalsRepository {
+func NewPostgresTotalsRepository(totalsRepository *totalsInfra.TotalsRepository) *PostgresTotalsRepository {
 	return &PostgresTotalsRepository{totalsRepository: totalsRepository}
 }
 

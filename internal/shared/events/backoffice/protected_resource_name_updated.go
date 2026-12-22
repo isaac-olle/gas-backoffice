@@ -8,20 +8,22 @@ import (
 const ProtectedResourceNameUpdatedType event.Type = "backoffice.protected_resource.name_updated"
 
 type ProtectedResourceNameUpdated struct {
-	Name string
+	Name           string
+	SubscriptionId string
 	event.BaseEvent
 }
 
 func (e ProtectedResourceNameUpdated) Type() event.Type { return ProtectedResourceNameUpdatedType }
 
-func NewProtectedResourceNameUpdated(aggregateId, name string) ProtectedResourceNameUpdated {
+func NewProtectedResourceNameUpdated(aggregateId, name, subscriptionId string) ProtectedResourceNameUpdated {
 	return ProtectedResourceNameUpdated{
-		Name: name,
+		Name:           name,
+		SubscriptionId: subscriptionId,
 		BaseEvent: event.NewEvent(
 			aggregateId,
 			ProtectedResourceNameUpdatedType,
 			false,
-			map[string]any{"name": name},
+			map[string]any{"name": name, "subscription_id": subscriptionId},
 			aggregate.ProtectedResource,
 		),
 	}

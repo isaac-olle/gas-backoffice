@@ -8,7 +8,7 @@ import (
 	userInfra "github.com/isaac-olle/gas-backoffice/internal/bounded_contexts/user_manager/users/infrastructure"
 	"github.com/isaac-olle/gas-backoffice/internal/shared/domain/vo"
 	"github.com/isaac-olle/gas-backoffice/internal/shared/domain/vo/ids"
-	"github.com/isaac-olle/gas-backoffice/internal/shared/events/backoffice"
+	userManagerEvents "github.com/isaac-olle/gas-backoffice/internal/shared/events/user_manager"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
@@ -19,14 +19,14 @@ type MemberProjectionHandler struct {
 func NewMemberProjectionHandler(db *pgxpool.Pool) *MemberProjectionHandler {
 	return &MemberProjectionHandler{users: userInfra.NewPostgresUserRepository(db)}
 }
-func (h *MemberProjectionHandler) Add(ctx context.Context, e backoffice.SubscriptionMemberAdded) error {
+func (h *MemberProjectionHandler) Add(ctx context.Context, e userManagerEvents.SubscriptionMemberAdded) error {
 	role, err := vo.NewSubscriptionRole(e.SubscriptionRole)
 	if err != nil {
 		return err
 	}
 	return h.mutate(ctx, e.AggregateID(), e.UserId, &role)
 }
-func (h *MemberProjectionHandler) Remove(ctx context.Context, e backoffice.SubscriptionMemberRemoved) error {
+func (h *MemberProjectionHandler) Remove(ctx context.Context, e userManagerEvents.SubscriptionMemberRemoved) error {
 	return h.mutate(ctx, e.AggregateID(), e.UserId, nil)
 }
 func (h *MemberProjectionHandler) mutate(ctx context.Context, subscriptionId, userId string, role *vo.SubscriptionRole) error {

@@ -5,13 +5,13 @@ import (
 	"testing"
 	"time"
 
-	"github.com/isaac-olle/gas-backoffice/internal/bounded_contexts/user_manager/auth"
-	authInfra "github.com/isaac-olle/gas-backoffice/internal/bounded_contexts/user_manager/auth/infrastructure"
 	"github.com/isaac-olle/gas-backoffice/internal/bounded_contexts/security/key_pairs"
 	generateJWT "github.com/isaac-olle/gas-backoffice/internal/bounded_contexts/security/key_pairs/application/generate_jwt_by_pr_id"
 	"github.com/isaac-olle/gas-backoffice/internal/bounded_contexts/security/key_pairs/domain_services"
 	keyPairInfra "github.com/isaac-olle/gas-backoffice/internal/bounded_contexts/security/key_pairs/infrastructure"
 	keyPairMocks "github.com/isaac-olle/gas-backoffice/internal/bounded_contexts/security/key_pairs/mocks"
+	"github.com/isaac-olle/gas-backoffice/internal/bounded_contexts/user_manager/auth"
+	authInfra "github.com/isaac-olle/gas-backoffice/internal/bounded_contexts/user_manager/auth/infrastructure"
 	queryInfra "github.com/isaac-olle/gas-backoffice/internal/shared/buses/query/infrastructure"
 	"github.com/isaac-olle/gas-backoffice/internal/shared/domain/vo"
 	"github.com/isaac-olle/gas-backoffice/internal/shared/domain/vo/ids"
@@ -41,7 +41,7 @@ func TestBusTokenGeneratorSignsDistinctAccessAndRefreshTypes(t *testing.T) {
 	signer := &tokenSpecRecorder{}
 	bus := queryInfra.NewQueryBus()
 	bus.Register(generateJWT.QueryType, generateJWT.NewQueryHandler(generateJWT.NewService(domain_services.NewKeyPairFinder(repository), signer)))
-	generator := authInfra.NewBusTokenGenerator(bus, resourceID.String())
+	generator := authInfra.NewBusTokenGenerator(bus, resourceID.String(), "https://user-manager.example")
 	userID := ids.NewUserId().String()
 	session, err := auth.NewSession(userID, vo.SubscriptionUserRole.String())
 	require.NoError(t, err)

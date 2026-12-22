@@ -8,7 +8,7 @@ import (
 	"github.com/isaac-olle/gas-backoffice/internal/shared/domain/aggregate"
 	"github.com/isaac-olle/gas-backoffice/internal/shared/domain/vo"
 	"github.com/isaac-olle/gas-backoffice/internal/shared/domain/vo/ids"
-	"github.com/isaac-olle/gas-backoffice/internal/shared/events/backoffice"
+	userManagerEvents "github.com/isaac-olle/gas-backoffice/internal/shared/events/user_manager"
 )
 
 const (
@@ -109,7 +109,7 @@ func buildSession(
 }
 
 func (s *Session) recordIssued() {
-	s.Record(backoffice.NewSessionCreated(s.sessionId.String(), s.userId.String(), s.role.String(), s.expiresAt))
+	s.Record(userManagerEvents.NewSessionCreated(s.sessionId.String(), s.userId.String(), s.role.String(), s.expiresAt))
 }
 
 func accessExpiry(now, sessionExpiry time.Time) time.Time {

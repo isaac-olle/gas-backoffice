@@ -5,10 +5,13 @@ import (
 
 	"github.com/isaac-olle/gas-backoffice/internal/bounded_contexts/backoffice/clients"
 	"github.com/isaac-olle/gas-backoffice/internal/bounded_contexts/backoffice/clients/application/add_redirect_uri"
-	"github.com/isaac-olle/gas-backoffice/internal/shared/domain/vo"
 	ids2 "github.com/isaac-olle/gas-backoffice/internal/shared/domain/vo/ids"
 	"github.com/stretchr/testify/require"
 )
+
+// ownerSubscription is the subscription the default command or query acts for; resources that must
+// be accessible are created in it.
+var ownerSubscription = ids2.NewSubscriptionId()
 
 // ── Command Mother ─────────────────────────────────────────────────────────────
 
@@ -16,7 +19,7 @@ type commandOpt func(*commandBuilder)
 
 type commandBuilder struct {
 	clientId    ids2.ClientId
-	author      *vo.UserAuthor
+	owner       ids2.SubscriptionId
 	redirectUri string
 }
 
@@ -24,24 +27,21 @@ func withRedirectUri(uri string) commandOpt {
 	return func(b *commandBuilder) { b.redirectUri = uri }
 }
 
-func withAuthor(author *vo.UserAuthor) commandOpt {
-	return func(b *commandBuilder) { b.author = author }
+func withOwner(owner ids2.SubscriptionId) commandOpt {
+	return func(b *commandBuilder) { b.owner = owner }
 }
 
 func aCommand(t *testing.T, opts ...commandOpt) *add_redirect_uri.Command {
 	t.Helper()
-	adminId := ids2.NewUserId()
-	author, err := vo.NewUserAuthorFromString(adminId.String(), adminId.String(), vo.SystemAdministratorRole)
-	require.NoError(t, err)
 	b := &commandBuilder{
 		clientId:    ids2.NewClientId(),
-		author:      author,
+		owner:       ownerSubscription,
 		redirectUri: "https://example.com/callback",
 	}
 	for _, o := range opts {
 		o(b)
 	}
-	return add_redirect_uri.NewCommand(b.clientId, b.redirectUri, b.author)
+	return add_redirect_uri.NewCommand(b.clientId, b.redirectUri, b.owner)
 }
 
 // ── Client Mother ──────────────────────────────────────────────────────────────

@@ -7,7 +7,7 @@ description: Organize or refactor HTTP route providers in gas-backoffice so each
 
 Use this skill when adding routes or reorganizing route providers. Keep one public `RouteProvider` implementation per bounded context. Put its provider type, constructor, `Register` method, and private module registration methods in one file under `internal/server/route_providers/`.
 
-For example, the backoffice provider owns `/v1/backoffice` and delegates registration to private methods for modules such as users, subscriptions, identity providers, and logs. The protocol provider owns its protocol paths. Keep development or operational routes such as seed separate when they do not belong to an application bounded context.
+For example, the backoffice provider owns `/v1/backoffice` and delegates registration to private methods for modules such as users, subscriptions, identity providers, and logs. The protocol provider owns `/v1/oauth2`. Keep development or operational routes such as seed separate when they do not belong to an application bounded context.
 
 ## Structure
 
@@ -30,10 +30,10 @@ Before moving or changing route code, record each route's HTTP method, full path
 
 The composition root constructs one provider per bounded context and passes providers to the server. Keep that wiring explicit in [bootstrap](../../../cmd/api/bootstrap/bootstrap.go). The server should remain unaware of individual module routes.
 
-When adding a bounded context, add its provider to the server's provider list and keep its route surface under the context's own base path. Protocol routes retain protocol-defined paths such as `/oidc`; data APIs retain the `/v1` prefix.
+When adding a bounded context, add its provider to the server's provider list and keep its route surface under the context's own base path. Every context uses `/v1/<bounded_context>` (protocol: `/v1/oauth2`), see ADR-023.
 
 ## Verify the refactor
 
 Compare the registered method/path pairs and effective middleware chains before and after the change. Inspect route construction carefully for group middleware attached before or after route registration. Run the server route and handler tests relevant to the changed context, then the project's Go checks when requested or required by the task.
 
-See the current [Backoffice provider](../../../internal/server/route_providers/backoffice.go), [Protocol provider](../../../internal/server/route_providers/protocol.go), and [server route registration](../../../internal/server/server.go).
+See the current [Backoffice provider](../../../internal/server/backoffice/route_provider.go), [Protocol provider](../../../internal/server/protocol/route_provider.go), and [server route registration](../../../internal/server/server.go).

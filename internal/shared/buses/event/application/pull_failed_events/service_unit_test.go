@@ -11,7 +11,7 @@ import (
 	"github.com/isaac-olle/gas-backoffice/internal/shared/buses/event/infrastructure"
 	"github.com/isaac-olle/gas-backoffice/internal/shared/domain/vo"
 	"github.com/isaac-olle/gas-backoffice/internal/shared/domain/vo/ids"
-	"github.com/isaac-olle/gas-backoffice/internal/shared/events/backoffice"
+	userManagerEvents "github.com/isaac-olle/gas-backoffice/internal/shared/events/user_manager"
 	"github.com/isaac-olle/gas-backoffice/internal/shared/logger"
 	"github.com/stretchr/testify/require"
 )
@@ -78,7 +78,7 @@ func TestPullFailedDelivery(t *testing.T) {
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
-			evt := backoffice.NewSubscriptionMemberRemoved("subscription", "user")
+			evt := userManagerEvents.NewSubscriptionMemberRemoved("subscription", "user")
 			author := &vo.UserAuthor{Id: ids.NewUserId(), Role: vo.SystemAdministratorRole}
 			delivery := &event.FailedEvent{Event: evt, SubscriberID: "target", Author: author}
 			repo := &failedRepository{deliveries: []*event.FailedEvent{delivery}, err: tt.readErr}
@@ -86,7 +86,7 @@ func TestPullFailedDelivery(t *testing.T) {
 				repo.deliveries = nil
 			}
 			registry := infrastructure.NewInMemorySubscriberRegistry()
-			handler := func(context.Context, backoffice.SubscriptionMemberRemoved) error { return nil }
+			handler := func(context.Context, userManagerEvents.SubscriptionMemberRemoved) error { return nil }
 			require.NoError(t, registry.Register(event.NewInMemorySubscriber("other", handler)))
 			target := event.NewInMemorySubscriber("target", handler)
 			if !tt.missing {
@@ -142,8 +142,8 @@ func TestPullFailedDelivery(t *testing.T) {
 
 func TestPullSchedulesEveryDeliveryWithTheSameCutoff(t *testing.T) {
 	t.Parallel()
-	first := backoffice.NewSubscriptionMemberRemoved("subscription", "first")
-	second := backoffice.NewSubscriptionMemberRemoved("subscription", "second")
+	first := userManagerEvents.NewSubscriptionMemberRemoved("subscription", "first")
+	second := userManagerEvents.NewSubscriptionMemberRemoved("subscription", "second")
 	repo := &failedRepository{
 		cutoff: time.Unix(100, 0),
 		deliveries: []*event.FailedEvent{
@@ -152,7 +152,7 @@ func TestPullSchedulesEveryDeliveryWithTheSameCutoff(t *testing.T) {
 		},
 	}
 	registry := infrastructure.NewInMemorySubscriberRegistry()
-	require.NoError(t, registry.Register(event.NewInMemorySubscriber("target", func(context.Context, backoffice.SubscriptionMemberRemoved) error {
+	require.NoError(t, registry.Register(event.NewInMemorySubscriber("target", func(context.Context, userManagerEvents.SubscriptionMemberRemoved) error {
 		return nil
 	})))
 	var scheduled []string

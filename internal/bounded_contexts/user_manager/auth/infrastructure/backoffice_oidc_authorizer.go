@@ -18,10 +18,10 @@ var _ auth.IdpConnector = (*OidcAuthorizer)(nil)
 
 // OidcAuthorizer parla amb el nostre propi authorization server per HTTP, encara
 // que avui visqui al mateix procés. El backoffice és un client OIDC més del gas
-// i el tracta com un servei extern: el dia que /oidc/* se'n vagi a gas-protocol,
+// i el tracta com un servei extern: el dia que /v1/oauth2/* se'n vagi a gas-protocol,
 // només canvia GAS_PROTOCOL_URL.
 //
-// /oidc/authorize respon 302 amb el Location cap a l'IdP federat. El client no
+// /v1/oauth2/authorize respon 302 amb el Location cap a l'IdP federat. El client no
 // segueix redireccions a propòsit — el que volem és aquesta capçalera, que
 // retornem perquè el LoginHandler hi enviï el navegador de l'usuari.
 type OidcAuthorizer struct {

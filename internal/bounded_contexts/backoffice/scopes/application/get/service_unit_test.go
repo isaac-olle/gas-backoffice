@@ -10,24 +10,14 @@ import (
 	"github.com/isaac-olle/gas-backoffice/internal/bounded_contexts/backoffice/scopes/domain_services"
 	scopemocks "github.com/isaac-olle/gas-backoffice/internal/bounded_contexts/backoffice/scopes/mocks"
 	"github.com/isaac-olle/gas-backoffice/internal/shared/app_errors"
-	"github.com/isaac-olle/gas-backoffice/internal/shared/domain/vo"
 	"github.com/isaac-olle/gas-backoffice/internal/shared/domain/vo/ids"
-	sharedDomainServices "github.com/isaac-olle/gas-backoffice/internal/shared/domain_services"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/mock"
 	"github.com/stretchr/testify/require"
 )
 
 func newService(repo *scopemocks.MockRepository) *get.Service {
-	return get.NewService(domain_services.NewScopeFinder(repo), sharedDomainServices.NewSubscriptionAuthorizer())
-}
-
-func authorFor(t *testing.T, subscriptionId ids.SubscriptionId) *vo.UserAuthor {
-	t.Helper()
-	author, err := vo.NewUserAuthorWithMemberships(ids.NewUserId().String(), ids.NewUserId().String(), vo.SubscriptionUserRole,
-		[]vo.SubscriptionMembership{{SubscriptionId: subscriptionId, SubscriptionRole: vo.UserSubscriptionRole}})
-	require.NoError(t, err)
-	return author
+	return get.NewService(domain_services.NewScopeFinder(repo))
 }
 
 func TestGet(t *testing.T) {
@@ -45,7 +35,7 @@ func TestGet(t *testing.T) {
 			sameSubscripion: true,
 		},
 		{
-			name:            "returns forbidden error when author lacks subscription access",
+			name:            "returns forbidden error when owner lacks subscription access",
 			sameSubscripion: false,
 			wantErr:         true,
 			wantErrCode:     scopes.ErrInvalidOwnership,
@@ -71,13 +61,13 @@ func TestGet(t *testing.T) {
 
 			repo.EXPECT().SearchById(mock.Anything, scopeId).Return(scope, tt.repoErr)
 
-			authorSubscriptionId := scopeSubscriptionId
+			ownerSubscriptionId := scopeSubscriptionId
 			if !tt.sameSubscripion {
-				authorSubscriptionId = ids.NewSubscriptionId()
+				ownerSubscriptionId = ids.NewSubscriptionId()
 			}
 
 			svc := newService(repo)
-			result, err := svc.Get(context.Background(), get.NewQuery(scopeId, authorFor(t, authorSubscriptionId)))
+			result, err := svc.Get(context.Background(), get.NewQuery(scopeId, ownerSubscriptionId))
 
 			require.Equal(t, tt.wantErr, err != nil)
 			if tt.wantErr {

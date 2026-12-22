@@ -5,7 +5,7 @@ import (
 
 	"github.com/isaac-olle/gas-backoffice/internal/shared/app_errors"
 	"github.com/isaac-olle/gas-backoffice/internal/shared/buses/event"
-	sharedDomainServices "github.com/isaac-olle/gas-backoffice/internal/shared/domain_services"
+	"github.com/isaac-olle/gas-backoffice/internal/shared/domain/vo/ids"
 
 	"github.com/isaac-olle/gas-backoffice/internal/bounded_contexts/backoffice/scopes"
 	"github.com/isaac-olle/gas-backoffice/internal/bounded_contexts/backoffice/scopes/domain_services"
@@ -15,11 +15,10 @@ type Service struct {
 	scopeFinder *domain_services.ScopeFinder
 	repository  scopes.Repository
 	eventBus    event.Bus
-	authorizer  *sharedDomainServices.SubscriptionAuthorizer
 }
 
-func NewService(scopeFinder *domain_services.ScopeFinder, repository scopes.Repository, eventBus event.Bus, authorizer *sharedDomainServices.SubscriptionAuthorizer) *Service {
-	return &Service{scopeFinder: scopeFinder, repository: repository, eventBus: eventBus, authorizer: authorizer}
+func NewService(scopeFinder *domain_services.ScopeFinder, repository scopes.Repository, eventBus event.Bus) *Service {
+	return &Service{scopeFinder: scopeFinder, repository: repository, eventBus: eventBus}
 }
 
 func (s *Service) HardDelete(ctx context.Context, cmd *Command) error {
@@ -28,7 +27,7 @@ func (s *Service) HardDelete(ctx context.Context, cmd *Command) error {
 		return app_errors.AddTrace(err)
 	}
 
-	if err = s.authorizer.Check(scope, cmd.author); err != nil {
+	if err = scope.EnsureSubscriptionAccess([]ids.SubscriptionId{cmd.owner}); err != nil {
 		return app_errors.AddTrace(err)
 	}
 	if scope.IsSystemResource() {

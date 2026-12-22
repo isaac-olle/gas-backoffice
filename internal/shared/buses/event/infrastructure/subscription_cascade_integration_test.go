@@ -5,6 +5,7 @@ package infrastructure_test
 import (
 	"context"
 	"encoding/base64"
+	totalsInfra "github.com/isaac-olle/gas-backoffice/internal/bounded_contexts/audit/totals/infrastructure"
 	"testing"
 	"time"
 
@@ -25,6 +26,7 @@ import (
 	"github.com/isaac-olle/gas-backoffice/internal/shared/domain/vo/ids"
 	"github.com/isaac-olle/gas-backoffice/internal/shared/events/backoffice"
 	"github.com/isaac-olle/gas-backoffice/internal/shared/events/security"
+	userManagerEvents "github.com/isaac-olle/gas-backoffice/internal/shared/events/user_manager"
 	"github.com/isaac-olle/gas-backoffice/internal/shared/logger"
 	"github.com/isaac-olle/gas-backoffice/internal/shared/persistance"
 	pg "github.com/isaac-olle/gas-backoffice/internal/shared/persistance/infrastructure"
@@ -64,9 +66,9 @@ func TestIntegrationSubscriptionDeletionCascadesThroughOutbox(t *testing.T) {
 		_, _ = pool.Exec(ctx, "DELETE FROM events.failed_events WHERE aggregate_id = ANY($1)", aggregateIDs)
 		_, _ = pool.Exec(ctx, "DELETE FROM audit.audit_events WHERE aggregate_id = ANY($1)", aggregateIDs)
 	})
-	_, err = pool.Exec(ctx, "INSERT INTO backoffice.clients (id,name,subscription_id) VALUES ($1,'Client',$2)", clientID.String(), rawSubscription)
+	err = integrationtest.InsertClient(ctx, pool, clientID.String(), "Client", rawSubscription)
 	require.NoError(t, err)
-	_, err = pool.Exec(ctx, "INSERT INTO backoffice.protected_resources (id,name,subscription_id) VALUES ($1,'Resource',$2)", resourceID.String(), rawSubscription)
+	err = integrationtest.InsertProtectedResource(ctx, pool, resourceID.String(), "Resource", rawSubscription)
 	require.NoError(t, err)
 	_, err = pool.Exec(ctx, "INSERT INTO backoffice.scopes (id,name,protected_resource_id,subscription_id,enabled) VALUES ($1,'read',$2,$3,FALSE)",
 		scopeID.String(), resourceID.String(), rawSubscription)
@@ -94,10 +96,10 @@ func TestIntegrationSubscriptionDeletionCascadesThroughOutbox(t *testing.T) {
 	uow := pg.NewPostgresUnitOfWork(pool)
 	commands := commandinfra.NewTransactionalCommandBus(commandinfra.NewCommandBus(), uow)
 	queries := queryinfra.NewQueryBus()
-	totalsRepository := pg.NewTotalsRepository(pool)
+	totalsRepository := totalsInfra.NewTotalsRepository(pool)
 	modules.RegisterAudit(pool, totalsRepository, commandinfra.NewCommandBus(), queries, subs, uow, log)
-	modules.RegisterUserManager(pool, totalsRepository, commands, queries, eventBus, subs, encrypter, uow, "", "", "", "", "", "", "")
-	modules.RegisterBackoffice(pool, totalsRepository, commands, queries, eventBus, subs, encrypter, uow, "")
+	modules.RegisterUserManager(pool, totalsRepository, commands, queries, eventBus, subs, encrypter, uow, "", "", "", "", "", "", "", "")
+	modules.RegisterBackoffice(pool, totalsRepository, commands, queries, eventBus, subs, encrypter, uow, "", ids.SubscriptionId{})
 	modules.RegisterSecurity(pool, commands, queries, eventBus, subs, encrypter, "https://gas.example/oidc/token")
 	failedEvents := eventPersistance.NewPostgresFailedEventsRepository(pool, registry)
 	author, err := vo.NewUserAuthorFromString(owner, owner, vo.SystemAdministratorRole)
@@ -120,7 +122,7 @@ func TestIntegrationSubscriptionDeletionCascadesThroughOutbox(t *testing.T) {
 		require.NoError(t, bus.GracefulStop(ctx))
 	}
 
-	for _, row := range append(children, cascadeRow{"user_manager.subscriptions", rawSubscription, backoffice.SubscriptionDeletedType}) {
+	for _, row := range append(children, cascadeRow{"user_manager.subscriptions", rawSubscription, userManagerEvents.SubscriptionDeletedType}) {
 		var deleted bool
 		require.NoError(t, pool.QueryRow(ctx, "SELECT deleted_at IS NOT NULL FROM "+row.table+" WHERE id = $1", row.id).Scan(&deleted))
 		require.True(t, deleted, row.table)

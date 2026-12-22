@@ -18,7 +18,11 @@
 - [ADR-016 — Acknowledge outbox delivery after subscriber progress](0016-acknowledge-outbox-delivery-after-subscriber-progress.md) · Proposed
 - [ADR-017 — Store failed event deliveries per subscriber](0017-store-failed-deliveries-per-subscriber.md) · Proposed
 - [ADR-018 — Register event subscribers in the shared registry](0018-register-event-subscribers-in-the-shared-registry.md) · Proposed
-- [ADR-019 — Require a management client for every new protected resource](0019-require-a-management-client-for-new-protected-resources.md) · Proposed
-- [ADR-020 — Authorize backoffice API operations with scoped access tokens](0020-authorize-backoffice-api-operations-with-scoped-access-tokens.md) · Proposed
+- [ADR-019 — Require a management client for every new protected resource](0019-require-a-management-client-for-new-protected-resources.md) · Superseded by ADR-026
+- [ADR-020 — Authorize backoffice API operations with scoped access tokens](0020-authorize-backoffice-api-operations-with-scoped-access-tokens.md) · Superseded by ADR-026
 - [ADR-021 — Separate user management, resource administration, and audit](0021-separate-user-management-backoffice-and-audit.md) · Proposed
 - [ADR-022 — Communicate between bounded contexts over HTTP](0022-communicate-between-bounded-contexts-over-http.md) · Proposed
+- [ADR-023 — Organize the HTTP server by bounded context](0023-organize-the-http-server-by-bounded-context.md) · Accepted
+- [ADR-024 — Authenticate each bounded context with its own audience](0024-authenticate-each-bounded-context-with-its-own-audience.md) · Accepted
+- [ADR-025 — Keep `subscription_id` in Backoffice and project subscription resources with events](0025-keep-subscription-id-in-backoffice-and-project-resources-with-events.md) · Accepted
+- [ADR-026 — Give each new protected resource an ordinary client of the GAS subscription](0026-give-each-new-protected-resource-an-ordinary-gas-client.md) · Accepted

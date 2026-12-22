@@ -9,9 +9,9 @@ requests create sessions and audit/outbox records.
 
 | SCENARIOS value | Request | Successful result |
 | --- | --- | --- |
-| authorize | GET /oidc/authorize with fresh state and S256 PKCE | 302 to the configured IdP authorization endpoint |
-| client_credentials | POST /oidc/token with Basic authentication and explicit scopes | 200 with access token and cache-prevention headers |
-| authorization_code | POST /oidc/token with a fresh code and matching verifier | 200 with access token and cache-prevention headers |
+| authorize | GET /v1/oauth2/authorize with fresh state and S256 PKCE | 302 to the configured IdP authorization endpoint |
+| client_credentials | POST /v1/oauth2/token with Basic authentication and explicit scopes | 200 with access token and cache-prevention headers |
+| authorization_code | POST /v1/oauth2/token with a fresh code and matching verifier | 200 with access token and cache-prevention headers |
 
 Select one or comma-separated scenarios. The default is
 `authorize,client_credentials`. These run concurrently, with independent rates.

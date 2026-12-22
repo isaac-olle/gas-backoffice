@@ -5,13 +5,14 @@ package infrastructure_test
 import (
 	"context"
 	"errors"
+	totalsInfra "github.com/isaac-olle/gas-backoffice/internal/bounded_contexts/audit/totals/infrastructure"
 	"testing"
 
 	"github.com/isaac-olle/gas-backoffice/internal/bounded_contexts/audit/event_logs"
-	handlers "github.com/isaac-olle/gas-backoffice/internal/bounded_contexts/audit/event_logs/application/_event_handlers"
+	handlers "github.com/isaac-olle/gas-backoffice/internal/bounded_contexts/audit/event_logs/application/event_handlers"
 	"github.com/isaac-olle/gas-backoffice/internal/bounded_contexts/audit/event_logs/infrastructure"
 	"github.com/isaac-olle/gas-backoffice/internal/shared/domain/vo/ids"
-	"github.com/isaac-olle/gas-backoffice/internal/shared/events/backoffice"
+	userManagerEvents "github.com/isaac-olle/gas-backoffice/internal/shared/events/user_manager"
 	pg "github.com/isaac-olle/gas-backoffice/internal/shared/persistance/infrastructure"
 	"github.com/isaac-olle/gas-backoffice/test/integrationtest"
 	"github.com/stretchr/testify/require"
@@ -30,10 +31,10 @@ func TestIntegrationAuditHandlerRecordsAndCountsTheSameEventOnce(t *testing.T) {
 	require.NoError(t, err)
 	t.Cleanup(func() { _ = tx.Rollback(context.Background()) })
 	ctx := pg.ContextWithTx(t.Context(), tx)
-	totals := pg.NewPostgresTotalsRepository(pg.NewTotalsRepository(pool), "audit", "audit_events")
+	totals := totalsInfra.NewPostgresTotalsRepository(totalsInfra.NewTotalsRepository(pool), "audit", "audit_events")
 	rows := infrastructure.NewPostgresEventLogRepository(pool, totals)
 	handler := handlers.NewRecordAuditEvent(rows, totals, pg.NewPostgresUnitOfWork(pool))
-	evt := backoffice.NewSubscriptionMemberRemoved(ids.NewSubscriptionId().String(), ids.NewUserId().String())
+	evt := userManagerEvents.NewSubscriptionMemberRemoved(ids.NewSubscriptionId().String(), ids.NewUserId().String())
 
 	before, err := totals.Total(ctx, "global", "")
 	require.NoError(t, err)
@@ -50,11 +51,11 @@ func TestIntegrationAuditHandlerRecordsAndCountsTheSameEventOnce(t *testing.T) {
 
 func TestIntegrationAuditHandlerRollsBackRowWhenIncrementFails(t *testing.T) {
 	pool := integrationtest.Postgres(t)
-	totals := pg.NewPostgresTotalsRepository(pg.NewTotalsRepository(pool), "audit", "audit_events")
+	totals := totalsInfra.NewPostgresTotalsRepository(totalsInfra.NewTotalsRepository(pool), "audit", "audit_events")
 	rows := infrastructure.NewPostgresEventLogRepository(pool, totals)
 	incrementErr := errors.New("audit total update failed")
 	handler := handlers.NewRecordAuditEvent(rows, failingAuditIncrement{TotalsRepository: totals, err: incrementErr}, pg.NewPostgresUnitOfWork(pool))
-	evt := backoffice.NewSubscriptionMemberRemoved(ids.NewSubscriptionId().String(), ids.NewUserId().String())
+	evt := userManagerEvents.NewSubscriptionMemberRemoved(ids.NewSubscriptionId().String(), ids.NewUserId().String())
 	t.Cleanup(func() {
 		_, _ = pool.Exec(context.Background(), "DELETE FROM audit.audit_events WHERE event_id = $1", evt.Id())
 	})

@@ -23,11 +23,6 @@ func NewCommand(id ids.ClientId, name string, ownership clients.Ownership, allow
 	return &Command{clientID: id, name: name, ownership: ownership, allowedGrantTypes: allowedGrantTypes, redirectUris: redirectUris, public: public, isSystem: isSystem}
 }
 
-func (c *Command) WithManagedResource(resource ids.ProtectedResourceId) *Command {
-	c.ownership.ManagedResourceId = resource
-	return c
-}
-
 func (c *Command) Type() command.Type { return CommandType }
 
 type CommandHandler struct {

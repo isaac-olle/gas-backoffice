@@ -25,8 +25,6 @@ type Client struct {
 	public            bool
 	isSystem          bool
 	version           int
-	authorId          ids.UserId
-	authorRole        vo.Role
 }
 
 func NewClient(id ids.ClientId, name string, ownership Ownership, redirectUris []string, allowedGrantTypes []string, public bool, isSystem bool) (*Client, error) {
@@ -91,14 +89,6 @@ func FromPrimitives(p ClientPrimitives) (*Client, error) {
 	id, err := ids.NewClientIdFromString(p.Id)
 	if err != nil {
 		errArr.AddError(err)
-	}
-
-	managedResource := ids.ProtectedResourceId{}
-	if p.ManagedResourceId != nil {
-		managedResource, err = ids.NewProtectedResourceIdFromString(*p.ManagedResourceId)
-		if err != nil {
-			errArr.AddError(err)
-		}
 	}
 
 	name, err := vos.NewClientName(p.Name)
@@ -167,23 +157,6 @@ func FromPrimitives(p ClientPrimitives) (*Client, error) {
 	if errArr.HasErrors() {
 		return nil, errArr
 	}
-	var authorId ids.UserId
-	if p.AuthorId != "" {
-		authorId, err = ids.NewUserIdFromString(p.AuthorId)
-		if err != nil {
-			errArr.AddError(err)
-		}
-	}
-	authorRole := vo.Role("")
-	if p.AuthorRole != "" {
-		authorRole, err = vo.NewRole(p.AuthorRole)
-		if err != nil {
-			errArr.AddError(err)
-		}
-	}
-	if errArr.HasErrors() {
-		return nil, errArr
-	}
 
 	// A persisted client always has version >= 1 (the table defaults new rows
 	// to 1, and Save always writes a positive version). A zero only ever comes
@@ -198,7 +171,7 @@ func FromPrimitives(p ClientPrimitives) (*Client, error) {
 		Root:              aggregate.NewRoot(clientAggregateName),
 		id:                id,
 		name:              name,
-		ownership:         Ownership{SubscriptionId: ownership.SubscriptionId, ManagedResourceId: managedResource},
+		ownership:         Ownership{SubscriptionId: ownership.SubscriptionId},
 		allowedGrantTypes: allowedGrantTypes,
 		redirectUris:      redirectUris,
 		assertionKeyIds:   assertionKeyIds,
@@ -208,8 +181,6 @@ func FromPrimitives(p ClientPrimitives) (*Client, error) {
 		public:            p.Public,
 		isSystem:          p.IsSystem,
 		version:           version,
-		authorId:          authorId,
-		authorRole:        authorRole,
 	}
 
 	return c, nil

@@ -1,6 +1,6 @@
 # 0020 — Authorize backoffice API operations with scoped access tokens
 
-Status: Proposed
+Status: Superseded by ADR-026
 
 ## Context
 
@@ -66,3 +66,7 @@ The eight permissions in ADR-019 cover its resource-management use cases. Other 
 ## Still open
 
 Define the frontend scope request contract and the policy for additional machine routes. ADR-019 owns the catalog, provisioning and client-to-resource binding.
+
+## Follow-up: superseded in part (ADR-024)
+
+Backoffice and audit authenticate by Bearer token bound to their own URL as audience; see [ADR-024](0024-authenticate-each-bounded-context-with-its-own-audience.md).

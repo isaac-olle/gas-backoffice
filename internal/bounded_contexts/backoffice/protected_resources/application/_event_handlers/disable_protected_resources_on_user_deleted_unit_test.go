@@ -12,9 +12,9 @@ import (
 	"github.com/isaac-olle/gas-backoffice/internal/bounded_contexts/backoffice/protected_resources"
 	event_handlers "github.com/isaac-olle/gas-backoffice/internal/bounded_contexts/backoffice/protected_resources/application/_event_handlers"
 	prmocks "github.com/isaac-olle/gas-backoffice/internal/bounded_contexts/backoffice/protected_resources/mocks"
-	"github.com/isaac-olle/gas-backoffice/internal/shared/buses/event/mocks"
+	eventmocks "github.com/isaac-olle/gas-backoffice/internal/shared/buses/event/mocks"
 	ids2 "github.com/isaac-olle/gas-backoffice/internal/shared/domain/vo/ids"
-	backofficeevents "github.com/isaac-olle/gas-backoffice/internal/shared/events/backoffice"
+	userManagerEvents "github.com/isaac-olle/gas-backoffice/internal/shared/events/user_manager"
 )
 
 func aPRForEventHandlers(t *testing.T, subscriptionId ids2.SubscriptionId) *protected_resources.ProtectedResource {
@@ -87,7 +87,7 @@ func TestDisableProtectedResourcesOnUserDeleted(t *testing.T) {
 			pr := tt.setup(t, repo, bus)
 
 			handler := event_handlers.NewDisableProtectedResourcesOnUserDeletedEventHandler(repo, bus)
-			evt := backofficeevents.NewUserDeleted(userId.String())
+			evt := userManagerEvents.NewUserDeleted(userId.String())
 			err := handler.Handle(context.Background(), evt)
 
 			if tt.wantErr {

@@ -4,10 +4,11 @@ package infrastructure_test
 
 import (
 	"context"
+	totalsInfra "github.com/isaac-olle/gas-backoffice/internal/bounded_contexts/audit/totals/infrastructure"
 	"testing"
 
 	"github.com/google/uuid"
-	handlers "github.com/isaac-olle/gas-backoffice/internal/bounded_contexts/backoffice/clients/application/_event_handlers"
+	handlers "github.com/isaac-olle/gas-backoffice/internal/bounded_contexts/audit/totals/application/event_handlers"
 	"github.com/isaac-olle/gas-backoffice/internal/bounded_contexts/backoffice/clients/infrastructure"
 	"github.com/isaac-olle/gas-backoffice/internal/shared/domain/criteria"
 	"github.com/isaac-olle/gas-backoffice/internal/shared/domain/vo/ids"
@@ -37,14 +38,16 @@ func TestIntegrationClientTotalsAndPagination(t *testing.T) {
 	_, err = tx.Exec(ctx, "INSERT INTO user_manager.subscriptions (id, name, owner_id) VALUES ($1, 'First', $3), ($2, 'Second', $3)",
 		firstSubscription, secondSubscription, owner)
 	require.NoError(t, err)
-	_, err = tx.Exec(ctx, "INSERT INTO backoffice.clients (id, name, subscription_id) VALUES ($1, 'Same', $3), ($2, 'Same', $4)",
-		first, second, firstSubscription, secondSubscription)
+	err = integrationtest.InsertClient(ctx, pool, first, "Same", firstSubscription)
+	require.NoError(t, err)
+	err = integrationtest.InsertClient(ctx, pool, second, "Same", secondSubscription)
 	require.NoError(t, err)
 
-	totals := infrastructure.NewPostgresTotalsRepository(pg.NewTotalsRepository(pool))
+	totalsRepository := totalsInfra.NewTotalsRepository(pool)
+	totals := infrastructure.NewPostgresTotalsRepository(totalsRepository)
 	uow := pg.NewPostgresUnitOfWork(pool)
-	created := handlers.NewIncrementClientTotalsOnClientCreated(totals, uow)
-	deleted := handlers.NewDecrementClientTotalsOnClientDeleted(totals, uow)
+	created := handlers.NewIncrementClientTotalsOnClientCreated(totalsRepository, uow)
+	deleted := handlers.NewDecrementClientTotalsOnClientDeleted(totalsRepository, uow)
 	firstCreated := backoffice.NewClientCreated(first, "Same", firstSubscription)
 	secondCreated := backoffice.NewClientCreated(second, "Same", secondSubscription)
 	require.NoError(t, created.Handle(ctx, firstCreated))

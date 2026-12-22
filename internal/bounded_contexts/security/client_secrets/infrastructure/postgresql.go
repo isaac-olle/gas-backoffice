@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"github.com/isaac-olle/gas-backoffice/internal/shared/app_errors"
 	"github.com/isaac-olle/gas-backoffice/internal/shared/domain/criteria"
-	"github.com/isaac-olle/gas-backoffice/internal/shared/domain/vo"
 	ids2 "github.com/isaac-olle/gas-backoffice/internal/shared/domain/vo/ids"
 	"github.com/isaac-olle/gas-backoffice/internal/shared/persistance/infrastructure"
 
@@ -31,14 +30,13 @@ func (r *PostgresClientSecretRepository) Save(ctx context.Context, cs *client_se
 
 func (r *PostgresClientSecretRepository) Insert(ctx context.Context, cs *client_secrets.ClientSecret) error {
 	p := cs.ToPrimitives()
-	authorId, authorRole := authorPrimitives(ctx)
 	query := `
-		INSERT INTO security.client_secrets (id, client_id, subscription_id, secret_hash, author_id, author_role)
-		SELECT $1, $2, $3, $4, $5, $6 FROM active_parent
+		INSERT INTO security.client_secrets (id, client_id, subscription_id, secret_hash)
+		SELECT $1, $2, $3, $4 FROM active_parent
 	`
 	return r.postgres.InsertWithActiveParent(ctx,
 		`SELECT 1 FROM backoffice.clients WHERE id = $2 AND subscription_id = $3 AND deleted_at IS NULL FOR SHARE`,
-		query, p.Id, p.ClientId, p.SubscriptionId, p.SecretHash, authorId, authorRole)
+		query, p.Id, p.ClientId, p.SubscriptionId, p.SecretHash)
 }
 
 func (r *PostgresClientSecretRepository) SearchById(ctx context.Context, id ids2.ClientSecretId) (*client_secrets.ClientSecret, error) {
@@ -71,15 +69,6 @@ func (r *PostgresClientSecretRepository) HardDelete(ctx context.Context, id ids2
 func (r *PostgresClientSecretRepository) FindByClientId(ctx context.Context, clientID ids2.ClientId) (*client_secrets.ClientSecret, error) {
 	query := `SELECT id, client_id, subscription_id, secret_hash FROM security.client_secrets WHERE client_id = $1 AND deleted_at IS NULL LIMIT 1`
 	return r.postgres.Find(ctx, query, r.fromRow, clientID.String())
-}
-
-func authorPrimitives(ctx context.Context) (string, string) {
-	author, ok := vo.AuthorFromContext(ctx)
-	if !ok {
-		return "", ""
-	}
-	p := author.ToPrimitives()
-	return p.Id, p.Role
 }
 
 func (r *PostgresClientSecretRepository) fromRow(row pgx.Row) (*client_secrets.ClientSecret, error) {

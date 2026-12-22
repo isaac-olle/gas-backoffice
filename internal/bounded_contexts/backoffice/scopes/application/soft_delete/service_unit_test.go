@@ -9,7 +9,6 @@ import (
 	"github.com/isaac-olle/gas-backoffice/internal/shared/buses/event"
 	eventmocks "github.com/isaac-olle/gas-backoffice/internal/shared/buses/event/mocks"
 	"github.com/isaac-olle/gas-backoffice/internal/shared/domain/vo/ids"
-	sharedDomainServices "github.com/isaac-olle/gas-backoffice/internal/shared/domain_services"
 	"github.com/isaac-olle/gas-backoffice/internal/shared/events/backoffice"
 
 	"github.com/stretchr/testify/assert"
@@ -23,7 +22,7 @@ import (
 )
 
 func newService(repo *scopemocks.MockRepository, bus event.Bus) *soft_delete.Service {
-	return soft_delete.NewService(domain_services.NewScopeFinder(repo), repo, bus, sharedDomainServices.NewSubscriptionAuthorizer())
+	return soft_delete.NewService(domain_services.NewScopeFinder(repo), repo, bus)
 }
 
 func TestSoftDelete(t *testing.T) {
@@ -46,7 +45,7 @@ func TestSoftDelete(t *testing.T) {
 		}))
 		svc := newService(repo, bus)
 		require.NoError(t, svc.SoftDelete(context.Background(),
-			aCommand(t, withScopeId(scopeId.String()), withAuthor(authorFor(t, subscriptionId)))))
+			aCommand(t, withScopeId(scopeId.String()), withOwner(subscriptionId))))
 	})
 
 	scopeId := ids.NewScopeId()
@@ -65,9 +64,9 @@ func TestSoftDelete(t *testing.T) {
 			wantCode: scopes.ErrScopeNotFound,
 		},
 		{
-			desc: "returns ErrInvalidOwnership when author lacks subscription access",
+			desc: "returns ErrInvalidOwnership when owner lacks subscription access",
 			cmd: func(t *testing.T) *soft_delete.Command {
-				return aCommand(t, withScopeId(scopeId.String()), withAuthor(authorFor(t, ids.NewSubscriptionId())))
+				return aCommand(t, withScopeId(scopeId.String()), withOwner(ids.NewSubscriptionId()))
 			},
 			setupRepo: func(repo *scopemocks.MockRepository) {
 				scope := aScope(t, scopeId, prId, subscriptionId)
@@ -80,7 +79,7 @@ func TestSoftDelete(t *testing.T) {
 		{
 			desc: "returns forbidden when scope is system resource",
 			cmd: func(t *testing.T) *soft_delete.Command {
-				return aCommand(t, withScopeId(scopeId.String()), withAuthor(authorFor(t, subscriptionId)))
+				return aCommand(t, withScopeId(scopeId.String()), withOwner(subscriptionId))
 			},
 			setupRepo: func(repo *scopemocks.MockRepository) {
 				scope, err := scopes.FromPrimitives(scopes.ScopePrimitives{
@@ -100,7 +99,7 @@ func TestSoftDelete(t *testing.T) {
 		{
 			desc: "returns ErrScopeNotSaved when repository fails",
 			cmd: func(t *testing.T) *soft_delete.Command {
-				return aCommand(t, withScopeId(scopeId.String()), withAuthor(authorFor(t, subscriptionId)))
+				return aCommand(t, withScopeId(scopeId.String()), withOwner(subscriptionId))
 			},
 			setupRepo: func(repo *scopemocks.MockRepository) {
 				scope := aScope(t, scopeId, prId, subscriptionId)

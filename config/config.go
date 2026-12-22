@@ -3,6 +3,7 @@ package config
 import (
 	"fmt"
 	"os"
+	"sort"
 	"strings"
 	"time"
 
@@ -17,7 +18,7 @@ type Config struct {
 	Backoffice  BackofficeConfig  `yaml:"backoffice"`
 	Protocol    URLConfig         `yaml:"protocol"`
 	Security    SecurityConfig    `yaml:"security"`
-	Audit       URLConfig         `yaml:"audit"`
+	Audit       AuditConfig       `yaml:"audit"`
 	Databases   DatabasesConfig   `yaml:"databases"`
 }
 
@@ -85,6 +86,13 @@ type UserManagerConfig struct {
 type BackofficeConfig struct {
 	URL                 string `yaml:"url"`
 	ProtectedResourceId string `yaml:"protected_resource_id"`
+	// GasSubscriptionId is the subscription whose clients may call backoffice.
+	GasSubscriptionId string `yaml:"gas_subscription_id"`
+}
+
+type AuditConfig struct {
+	URL                 string `yaml:"url"`
+	ProtectedResourceId string `yaml:"protected_resource_id"`
 }
 
 type DatabasesConfig struct {
@@ -114,8 +122,36 @@ func Load() (*Config, error) {
 
 	cfg.Security.ClientAssertionAudience = strings.TrimSpace(cfg.Security.ClientAssertionAudience)
 	if cfg.Security.ClientAssertionAudience == "" && cfg.Protocol.URL != "" {
-		cfg.Security.ClientAssertionAudience = strings.TrimRight(cfg.Protocol.URL, "/") + "/oidc/token"
+		cfg.Security.ClientAssertionAudience = strings.TrimRight(cfg.Protocol.URL, "/") + "/v1/oauth2/token"
 	}
 
+	if err = cfg.validateAuthentication(); err != nil {
+		return nil, err
+	}
 	return cfg, nil
+}
+
+// validateAuthentication reports missing values that bearer authentication cannot start without:
+// each context validates its own URL as the token audience (ADR-022, ADR-024).
+func (c *Config) validateAuthentication() error {
+	required := map[string]string{
+		"user_manager.url":                  c.UserManager.URL,
+		"user_manager.backoffice_client_id": c.UserManager.BackofficeClientId,
+		"backoffice.url":                    c.Backoffice.URL,
+		"backoffice.protected_resource_id":  c.Backoffice.ProtectedResourceId,
+		"backoffice.gas_subscription_id":    c.Backoffice.GasSubscriptionId,
+		"audit.url":                         c.Audit.URL,
+		"audit.protected_resource_id":       c.Audit.ProtectedResourceId,
+	}
+	var missing []string
+	for name, value := range required {
+		if strings.TrimSpace(value) == "" {
+			missing = append(missing, name)
+		}
+	}
+	if len(missing) > 0 {
+		sort.Strings(missing)
+		return fmt.Errorf("missing configuration: %s", strings.Join(missing, ", "))
+	}
+	return nil
 }

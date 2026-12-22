@@ -33,6 +33,9 @@ func (s *Service) Create(ctx context.Context, cmd *Command) error {
 	}
 
 	if err = s.repository.Insert(ctx, pr); err != nil {
+		if errors.Is(err, persistance.ErrDuplicateName) {
+			return app_errors.ConflictError(protected_resources.ErrProtectedResourceDuplicateName)
+		}
 		if errors.Is(err, persistance.ErrParentUnavailable) {
 			return app_errors.NotFoundError(protected_resources.ErrProtectedResourceNotSaved).WithDescription("active subscription not found")
 		}

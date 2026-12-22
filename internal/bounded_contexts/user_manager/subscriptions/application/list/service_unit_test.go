@@ -5,12 +5,12 @@ import (
 	"errors"
 	"testing"
 
+	sharedDomainServices "github.com/isaac-olle/gas-backoffice/internal/bounded_contexts/user_manager/domain_services"
 	"github.com/isaac-olle/gas-backoffice/internal/bounded_contexts/user_manager/subscriptions"
 	"github.com/isaac-olle/gas-backoffice/internal/bounded_contexts/user_manager/subscriptions/application/list"
 	"github.com/isaac-olle/gas-backoffice/internal/shared/domain/criteria"
 	"github.com/isaac-olle/gas-backoffice/internal/shared/domain/vo"
 	"github.com/isaac-olle/gas-backoffice/internal/shared/domain/vo/ids"
-	sharedDomainServices "github.com/isaac-olle/gas-backoffice/internal/shared/domain_services"
 	"github.com/stretchr/testify/require"
 )
 

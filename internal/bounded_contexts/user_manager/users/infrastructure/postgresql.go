@@ -84,13 +84,6 @@ func authorPrimitives(ctx context.Context) (string, string) {
 	return p.Id, p.Role
 }
 
-// UserAuthor reads the creator recorded for a user.
-func (r *PostgresUserRepository) UserAuthor(ctx context.Context, userID string) (string, error) {
-	var authorID string
-	err := r.postgres.QueryRow(ctx, `SELECT author_id FROM user_manager.users WHERE id = $1`, userID).Scan(&authorID)
-	return authorID, err
-}
-
 func (r *PostgresUserRepository) SearchById(ctx context.Context, id ids.UserId) (*users.User, error) {
 	query := `
 		SELECT u.id, u.name, u.email, u.system_role, u.is_system, u.version, u.author_id, u.author_role, u.subscription_ids, u.memberships

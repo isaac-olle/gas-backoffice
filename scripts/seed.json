@@ -4,26 +4,54 @@
     "email": "${SEED_ADMIN_EMAIL}"
   },
   "subscription": {
+    "id": "${GAS_SUBSCRIPTION_ID}",
     "name": "${SEED_SUBSCRIPTION_NAME}"
   },
-  "protected_resource": {
-    "id": "${GAS_BACKOFFICE_PROTECTED_RESOURCE_ID}",
-    "name": "Gas Backoffice"
-  },
-  "scopes": [
-    {
-      "id": "${GAS_BACKOFFICE_OPENID_SCOPE_ID}",
-      "name": "openid"
+  "protected_resources": {
+    "backoffice": {
+      "id": "${GAS_BACKOFFICE_PROTECTED_RESOURCE_ID}",
+      "name": "Gas Backoffice",
+      "url": "${BACKOFFICE_URL}",
+      "scopes": [
+        { "id": "${GAS_BACKOFFICE_OPENID_SCOPE_ID}", "name": "openid" },
+        { "id": "${GAS_BACKOFFICE_EMAIL_SCOPE_ID}", "name": "email" },
+        { "id": "${GAS_BACKOFFICE_PROFILE_SCOPE_ID}", "name": "profile" },
+        { "id": "${GAS_BACKOFFICE_PROTECTED_RESOURCES_LIST_SCOPE_ID}", "name": "protected_resources:list" },
+        { "id": "${GAS_BACKOFFICE_PROTECTED_RESOURCES_READ_SCOPE_ID}", "name": "protected_resources:read" },
+        { "id": "${GAS_BACKOFFICE_PROTECTED_RESOURCES_CREATE_SCOPE_ID}", "name": "protected_resources:create" },
+        { "id": "${GAS_BACKOFFICE_PROTECTED_RESOURCES_RENAME_SCOPE_ID}", "name": "protected_resources:rename" },
+        { "id": "${GAS_BACKOFFICE_PROTECTED_RESOURCES_UPDATE_URL_SCOPE_ID}", "name": "protected_resources:update_url" },
+        { "id": "${GAS_BACKOFFICE_PROTECTED_RESOURCES_DELETE_SCOPE_ID}", "name": "protected_resources:delete" },
+        { "id": "${GAS_BACKOFFICE_SCOPES_CREATE_SCOPE_ID}", "name": "scopes:create" },
+        { "id": "${GAS_BACKOFFICE_SCOPES_READ_SCOPE_ID}", "name": "scopes:read" },
+        { "id": "${GAS_BACKOFFICE_SCOPES_DELETE_SCOPE_ID}", "name": "scopes:delete" },
+        { "id": "${GAS_BACKOFFICE_SCOPES_ENABLE_SCOPE_ID}", "name": "scopes:enable" },
+        { "id": "${GAS_BACKOFFICE_SCOPES_DISABLE_SCOPE_ID}", "name": "scopes:disable" },
+        { "id": "${GAS_BACKOFFICE_SCOPES_ADD_ALLOWED_CLIENT_SCOPE_ID}", "name": "scopes:add_allowed_client" },
+        { "id": "${GAS_BACKOFFICE_SCOPES_REMOVE_ALLOWED_CLIENT_SCOPE_ID}", "name": "scopes:remove_allowed_client" },
+        { "id": "${GAS_BACKOFFICE_CLIENTS_LIST_SCOPE_ID}", "name": "clients:list" },
+        { "id": "${GAS_BACKOFFICE_CLIENTS_READ_SCOPE_ID}", "name": "clients:read" },
+        { "id": "${GAS_BACKOFFICE_CLIENTS_CREATE_SCOPE_ID}", "name": "clients:create" },
+        { "id": "${GAS_BACKOFFICE_CLIENTS_DELETE_SCOPE_ID}", "name": "clients:delete" },
+        { "id": "${GAS_BACKOFFICE_CLIENTS_ADD_FLOW_SCOPE_ID}", "name": "clients:add_flow" },
+        { "id": "${GAS_BACKOFFICE_CLIENTS_REMOVE_FLOW_SCOPE_ID}", "name": "clients:remove_flow" },
+        { "id": "${GAS_BACKOFFICE_CLIENTS_ADD_REDIRECT_URI_SCOPE_ID}", "name": "clients:add_redirect_uri" },
+        { "id": "${GAS_BACKOFFICE_CLIENT_ASSERTION_KEYS_CREATE_SCOPE_ID}", "name": "client_assertion_keys:create" },
+        { "id": "${GAS_BACKOFFICE_CLIENT_SECRETS_CREATE_SCOPE_ID}", "name": "client_secrets:create" },
+        { "id": "${GAS_BACKOFFICE_IDENTITY_PROVIDERS_CREATE_SCOPE_ID}", "name": "identity_providers:create" }
+      ]
     },
-    {
-      "id": "${GAS_BACKOFFICE_EMAIL_SCOPE_ID}",
-      "name": "email"
-    },
-    {
-      "id": "${GAS_BACKOFFICE_PROFILE_SCOPE_ID}",
-      "name": "profile"
+    "audit": {
+      "id": "${GAS_AUDIT_PROTECTED_RESOURCE_ID}",
+      "name": "Gas Audit",
+      "url": "${AUDIT_URL}",
+      "scopes": [
+        { "id": "${GAS_AUDIT_READ_ERRORS_SCOPE_ID}", "name": "read:errors" },
+        { "id": "${GAS_AUDIT_READ_EVENTS_SCOPE_ID}", "name": "read:events" },
+        { "id": "${GAS_AUDIT_READ_TOTALS_SCOPE_ID}", "name": "read:totals" }
+      ]
     }
-  ],
+  },
   "client": {
     "id": "${GAS_BACKOFFICE_CLIENT_ID}",
     "name": "Gas User Manager",

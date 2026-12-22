@@ -87,20 +87,28 @@ if ! command -v uuidgen >/dev/null 2>&1 || ! command -v openssl >/dev/null 2>&1;
 fi
 
 protected_resource_id="$(uuidgen | tr '[:upper:]' '[:lower:]')"
-openid_scope_id="$(uuidgen | tr '[:upper:]' '[:lower:]')"
-email_scope_id="$(uuidgen | tr '[:upper:]' '[:lower:]')"
-profile_scope_id="$(uuidgen | tr '[:upper:]' '[:lower:]')"
+audit_protected_resource_id="$(uuidgen | tr '[:upper:]' '[:lower:]')"
+subscription_id="$(uuidgen | tr '[:upper:]' '[:lower:]')"
 client_id="$(uuidgen | tr '[:upper:]' '[:lower:]')"
 encryption_key="$(openssl rand -base64 32)"
 seed_token="$(openssl rand -hex 32)"
 client_secret="$(openssl rand -hex 32)"
 
+# Every scope in the environment template receives its own stable ID for this installation.
+while IFS='=' read -r key _; do
+	case "$key" in
+		GAS_*_SCOPE_ID)
+			scope_id="$(uuidgen | tr '[:upper:]' '[:lower:]')"
+			export "$key=$scope_id"
+			;;
+	esac
+done < "$template_file"
+
 awk \
 	-v env_name="$env_name" \
 	-v protected_resource_id="$protected_resource_id" \
-	-v openid_scope_id="$openid_scope_id" \
-	-v email_scope_id="$email_scope_id" \
-	-v profile_scope_id="$profile_scope_id" \
+	-v audit_protected_resource_id="$audit_protected_resource_id" \
+	-v subscription_id="$subscription_id" \
 	-v client_id="$client_id" \
 	-v client_secret="$client_secret" \
 	-v encryption_key="$encryption_key" \
@@ -108,9 +116,8 @@ awk \
 BEGIN {
 	values["ENV"] = env_name
 	values["GAS_BACKOFFICE_PROTECTED_RESOURCE_ID"] = protected_resource_id
-	values["GAS_BACKOFFICE_OPENID_SCOPE_ID"] = openid_scope_id
-	values["GAS_BACKOFFICE_EMAIL_SCOPE_ID"] = email_scope_id
-	values["GAS_BACKOFFICE_PROFILE_SCOPE_ID"] = profile_scope_id
+	values["GAS_AUDIT_PROTECTED_RESOURCE_ID"] = audit_protected_resource_id
+	values["GAS_SUBSCRIPTION_ID"] = subscription_id
 	values["GAS_BACKOFFICE_CLIENT_ID"] = client_id
 	values["GAS_BACKOFFICE_CLIENT_SECRET"] = client_secret
 	values["ENCRYPTION_KEY"] = encryption_key
@@ -120,6 +127,7 @@ BEGIN {
 	separator = index($0, "=")
 	if (separator > 0) {
 		key = substr($0, 1, separator - 1)
+		if (key ~ /^GAS_.*_SCOPE_ID$/) values[key] = ENVIRON[key]
 		if (key in values) {
 			printf "%s=\"%s\"\n", key, values[key]
 			next

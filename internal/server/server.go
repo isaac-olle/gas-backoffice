@@ -15,7 +15,7 @@ import (
 	shared_logger "github.com/isaac-olle/gas-backoffice/internal/shared/logger"
 
 	"github.com/gin-gonic/gin"
-	"github.com/isaac-olle/gas-backoffice/internal/server/middlewares"
+	"github.com/isaac-olle/gas-backoffice/internal/server/shared/middlewares"
 )
 
 const maxRequestBodyBytes = 1 << 20
@@ -69,9 +69,9 @@ func (s *Server) registerRoutes(
 	root := s.engine.Group("")
 	root.Use(middlewares.RequestID(), middlewares.HttpError(presenter, errorManagers...))
 
-	// Each provider owns its own base path: the data API groups under /v1
-	// (versioned), while the OIDC provider surface lives at /oidc (unversioned
-	// protocol endpoints).
+	// Each provider owns its own base path, /v1/<bounded_context>: user_manager,
+	// backoffice, audit and oauth2 (the protocol context). The operational seed
+	// endpoint keeps /v1/seed.
 	for _, p := range providers {
 		p.Register(root)
 	}

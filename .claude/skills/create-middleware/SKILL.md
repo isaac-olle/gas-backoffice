@@ -5,15 +5,15 @@ description: Create or change a Gin middleware in gas-backoffice after identifyi
 
 # Create a middleware
 
-Use this skill when adding or changing request-wide or route-level behavior in `internal/server/middlewares/`. First identify the concern it solves and inspect its callers, route placement, and tests. The project calls several different things middleware, so distinguish a Gin request middleware from the handler adapter.
+Use this skill when adding or changing request-wide or route-level behavior in `internal/server/shared/middlewares/`. First identify the concern it solves and inspect its callers, route placement, and tests. The project calls several different things middleware, so distinguish a Gin request middleware from the handler adapter.
 
 ## Choose the right boundary
 
-- **Server-wide request behavior** runs for most routes. Examples include [request IDs](../../../internal/server/middlewares/request_id.go), [CORS](../../../internal/server/middlewares/cors.go), [request-size limits](../../../internal/server/middlewares/limit_request_body.go), [Gin logging](../../../internal/server/middlewares/gin_logger.go), and [central error presentation](../../../internal/server/middlewares/http_error.go). Register these in [server setup](../../../internal/server/server.go).
-- **Authentication** extracts bearer or cookie credentials, validates them through the authentication use case, and places typed author, auth context, session, picture, or scopes into the request context. [Access middleware](../../../internal/server/middlewares/authentication/access.go) selects the credential and verifier using the route’s accepted actors and origin policy.
-- **Route authorization** gates a route by global role, OAuth scope, subscription membership, or a seed token. Examples include [role checks](../../../internal/server/middlewares/role_middleware.go), [scope checks](../../../internal/server/middlewares/scope_middleware.go), [subscription checks](../../../internal/server/middlewares/subscription.go), and [seed authentication](../../../internal/server/middlewares/seed_token.go). Apply them in the bounded-context route provider where their protected route group is defined. Keep resource-specific business authorization in the application policy and domain behavior so non-HTTP callers receive the same protection.
+- **Server-wide request behavior** runs for most routes. Examples include [request IDs](../../../internal/server/shared/middlewares/request_id.go), [CORS](../../../internal/server/shared/middlewares/cors.go), [request-size limits](../../../internal/server/shared/middlewares/limit_request_body.go), [Gin logging](../../../internal/server/shared/middlewares/gin_logger.go), and [central error presentation](../../../internal/server/shared/middlewares/http_error.go). Register these in [server setup](../../../internal/server/server.go).
+- **Authentication** extracts bearer or cookie credentials, validates them through the authentication use case, and places typed author, auth context, session, picture, or scopes into the request context. [Access middleware](../../../internal/server/shared/middlewares/authentication/access.go) selects the credential and verifier using the route’s accepted actors and origin policy.
+- **Route authorization** gates a route by global role, OAuth scope, subscription membership, or a seed token. Examples include [role checks](../../../internal/server/shared/middlewares/role_middleware.go), [scope checks](../../../internal/server/shared/middlewares/scope_middleware.go), [subscription checks](../../../internal/server/shared/middlewares/subscription.go), and [seed authentication](../../../internal/server/shared/middlewares/seed_token.go). Apply them in the bounded-context route provider where their protected route group is defined. Keep resource-specific business authorization in the application policy and domain behavior so non-HTTP callers receive the same protection.
 - **Path parameter parsing** validates an ID and stores the typed ID in the request context. These small middlewares live in `middlewares/path_params/`. They validate syntax only. They do not load a resource or authorize its owner.
-- **HandlerMiddleware** adapts the project's `Handler` template to `gin.HandlerFunc`. It dispatches `Execute`, passes errors to Gin, and calls `Success` or `Default`. [Handler adapter](../../../internal/server/middlewares/handler.go)
+- **HandlerMiddleware** adapts the project's `Handler` template to `gin.HandlerFunc`. It dispatches `Execute`, passes errors to Gin, and calls `Success` or `Default`. [Handler adapter](../../../internal/server/shared/middlewares/handler.go)
 
 If the proposed behavior is an invariant, ownership rule, or use-case decision, put it in the domain or application layer and use middleware only as an early HTTP gate.
 
@@ -27,7 +27,7 @@ Expose a constructor or function returning `gin.HandlerFunc`. Capture immutable 
 - To pass a typed value downstream, derive a context with the project's typed context helper and replace the request with `c.Request.WithContext(ctx)`. Use the typed ID accessors rather than reparsing the raw path value in handlers.
 - Call `c.Next()` exactly where downstream execution belongs. A middleware that measures or logs the final status may do work after `c.Next()`, as `NewGinLogger` does.
 
-Do not silently treat missing authentication as an empty principal. Preserve explicit endpoint semantics where they intentionally allow an absent session, such as idempotent logout in [ResolveLogoutSession](../../../internal/server/middlewares/authentication/logout.go).
+Do not silently treat missing authentication as an empty principal. Preserve explicit endpoint semantics where they intentionally allow an absent session, such as idempotent logout in [ResolveLogoutSession](../../../internal/server/shared/middlewares/authentication/logout.go).
 
 ## Place it in the route chain
 

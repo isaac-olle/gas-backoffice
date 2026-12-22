@@ -5,20 +5,21 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/isaac-olle/gas-backoffice/internal/bounded_contexts/user_manager/auth"
 	verifyJWT "github.com/isaac-olle/gas-backoffice/internal/bounded_contexts/security/key_pairs/application/verify_jwt"
+	"github.com/isaac-olle/gas-backoffice/internal/bounded_contexts/user_manager/auth"
 	"github.com/isaac-olle/gas-backoffice/internal/shared/buses/query"
 	"github.com/isaac-olle/gas-backoffice/internal/shared/domain/vo"
 	"github.com/isaac-olle/gas-backoffice/internal/shared/domain/vo/ids"
 )
 
 type AccessTokenVerifier struct {
-	bus    query.Bus
-	issuer string
+	bus      query.Bus
+	issuer   string
+	audience string
 }
 
-func NewAccessTokenVerifier(bus query.Bus, issuer string) *AccessTokenVerifier {
-	return &AccessTokenVerifier{bus: bus, issuer: issuer}
+func NewAccessTokenVerifier(bus query.Bus, issuer, audience string) *AccessTokenVerifier {
+	return &AccessTokenVerifier{bus: bus, issuer: issuer, audience: audience}
 }
 
 func (v *AccessTokenVerifier) VerifyAccess(ctx context.Context, token string) (auth.AccessTokenClaims, error) {
@@ -83,7 +84,7 @@ func (v *AccessTokenVerifier) verify(ctx context.Context, token string, names ..
 	}
 	return query.DispatchTyped[map[string]any](ctx, v.bus, verifyJWT.NewQuery(token).
 		WithExpectedClaim("iss", v.issuer).
-		WithExpectedClaim("aud", v.issuer).
+		WithExpectedClaim("aud", v.audience).
 		WithExpectedClaim(auth.TokenTypeClaim, auth.AccessTokenType).
 		WithVerifyExpiration().
 		WithClaimsToReturn(claims))

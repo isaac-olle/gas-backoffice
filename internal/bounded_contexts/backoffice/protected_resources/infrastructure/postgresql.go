@@ -7,7 +7,6 @@ import (
 
 	"github.com/isaac-olle/gas-backoffice/internal/bounded_contexts/backoffice/protected_resources"
 	"github.com/isaac-olle/gas-backoffice/internal/shared/domain/criteria"
-	"github.com/isaac-olle/gas-backoffice/internal/shared/domain/vo"
 	"github.com/isaac-olle/gas-backoffice/internal/shared/domain/vo/ids"
 	"github.com/isaac-olle/gas-backoffice/internal/shared/persistance"
 	"github.com/isaac-olle/gas-backoffice/internal/shared/persistance/infrastructure"
@@ -27,13 +26,11 @@ func NewPostgresProtectedResourceRepository(db *pgxpool.Pool) *PostgresProtected
 
 func (r *PostgresProtectedResourceRepository) Insert(ctx context.Context, pr *protected_resources.ProtectedResource) error {
 	p := pr.ToPrimitives()
-	authorId, authorRole := authorPrimitives(ctx)
-	query := `
-		INSERT INTO backoffice.protected_resources (id, name, subscription_id, is_system, enabled, scope_ids, author_id, author_role, version, url)
-		SELECT $1, $2, $3, $4, $5, $6, $7, $8, $9, $10 FROM active_parent
-	`
-	return r.postgres.InsertWithActiveParent(ctx, `SELECT 1 FROM user_manager.subscriptions WHERE id = $3 AND deleted_at IS NULL FOR SHARE`, query,
-		p.Id, p.Name, p.SubscriptionId, p.IsSystem, p.Enabled, p.ScopeIds, authorId, authorRole, p.Version, p.URL)
+	const query = `INSERT INTO backoffice.protected_resources (id, name, subscription_id, is_system, enabled, scope_ids, version, url)
+		SELECT $1, $2, id, $4, $5, $6, $7, $8 FROM active_parent`
+	return r.postgres.InsertWithActiveParent(ctx,
+		`SELECT id FROM user_manager.subscriptions WHERE id = $3 AND deleted_at IS NULL FOR SHARE`, query,
+		p.Id, p.Name, p.SubscriptionId, p.IsSystem, p.Enabled, p.ScopeIds, p.Version, p.URL)
 }
 
 func (r *PostgresProtectedResourceRepository) Save(ctx context.Context, pr *protected_resources.ProtectedResource) error {
@@ -46,7 +43,7 @@ func (r *PostgresProtectedResourceRepository) Save(ctx context.Context, pr *prot
 	tag, err := r.postgres.SaveWithResult(ctx, query,
 		p.Id, p.SubscriptionId, p.Name, p.URL, p.Enabled, p.ScopeIds, p.Version)
 	if err != nil {
-		return fmt.Errorf("error saving protected resource: %w", err)
+		return fmt.Errorf("error saving protected resource: %w", infrastructure.SubscriptionNameError(err))
 	}
 	if tag.RowsAffected() == 0 {
 		return persistance.ErrConcurrentModification
@@ -54,22 +51,13 @@ func (r *PostgresProtectedResourceRepository) Save(ctx context.Context, pr *prot
 	return nil
 }
 
-func authorPrimitives(ctx context.Context) (string, string) {
-	author, ok := vo.AuthorFromContext(ctx)
-	if !ok {
-		return "", ""
-	}
-	p := author.ToPrimitives()
-	return p.Id, p.Role
-}
-
 func (r *PostgresProtectedResourceRepository) SearchById(ctx context.Context, id ids.ProtectedResourceId) (*protected_resources.ProtectedResource, error) {
-	query := `SELECT id, name, subscription_id, is_system, enabled, scope_ids, version, author_id, author_role, url FROM backoffice.protected_resources WHERE id = $1 AND deleted_at IS NULL`
+	query := `SELECT id, name, subscription_id, is_system, enabled, scope_ids, version, url FROM backoffice.protected_resources WHERE id = $1 AND deleted_at IS NULL`
 	return r.postgres.Find(ctx, query, r.fromRow, id.String())
 }
 
 func (r *PostgresProtectedResourceRepository) SearchByIdIncludingDeleted(ctx context.Context, id ids.ProtectedResourceId) (*protected_resources.ProtectedResource, bool, error) {
-	const query = `SELECT id, name, subscription_id, is_system, enabled, scope_ids, version, author_id, author_role, url,
+	const query = `SELECT id, name, subscription_id, is_system, enabled, scope_ids, version, url,
 		deleted_at IS NOT NULL AS is_deleted FROM backoffice.protected_resources WHERE id = $1`
 	var isDeleted bool
 	resource, err := readProtectedResource(r.postgres.QueryRow(ctx, query, id.String()), &isDeleted)
@@ -81,7 +69,7 @@ func (r *PostgresProtectedResourceRepository) Matching(ctx context.Context, c cr
 	if err != nil {
 		return nil, err
 	}
-	query := `SELECT id, name, subscription_id, is_system, enabled, scope_ids, version, author_id, author_role, url FROM backoffice.protected_resources WHERE deleted_at IS NULL`
+	query := `SELECT id, name, subscription_id, is_system, enabled, scope_ids, version, url FROM backoffice.protected_resources WHERE deleted_at IS NULL`
 	if where != "" {
 		query += " AND " + where
 	}
@@ -105,7 +93,7 @@ func (r *PostgresProtectedResourceRepository) fromRow(row pgx.Row) (*protected_r
 
 func readProtectedResource(row pgx.Row, isDeleted *bool) (*protected_resources.ProtectedResource, error) {
 	var p protected_resources.ProtectedResourcePrimitives
-	destinations := []any{&p.Id, &p.Name, &p.SubscriptionId, &p.IsSystem, &p.Enabled, &p.ScopeIds, &p.Version, &p.AuthorId, &p.AuthorRole, &p.URL}
+	destinations := []any{&p.Id, &p.Name, &p.SubscriptionId, &p.IsSystem, &p.Enabled, &p.ScopeIds, &p.Version, &p.URL}
 	if isDeleted != nil {
 		destinations = append(destinations, isDeleted)
 	}

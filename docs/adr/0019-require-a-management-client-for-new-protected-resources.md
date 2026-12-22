@@ -1,6 +1,6 @@
 # 0019 — Require a management client for every new protected resource
 
-Status: Proposed
+Status: Superseded by ADR-026
 
 ## Context
 
@@ -72,10 +72,22 @@ The create request requires a `client` object with a `client_id` UUID. The `clie
 | internal/bounded_contexts/backoffice/scopes/application/create_scopes_for_pr_client/{command,service}.go | New Command, CommandHandler and Service provision the catalog and grant the predefined set. |
 | internal/bounded_contexts/backoffice/scopes/infrastructure/postgresql.go | PostgresScopeRepository locks and resolves the GAS catalog. It also checks live machine access for ADR-020. |
 | internal/server/handlers/seed/handler.go | The seed Handler binds Gas User Manager to the seeded resource and delegates the management scope grants to the provisioning use case. |
-| scripts/seed.json | Registers the Gas Backoffice resource and Gas User Manager client with its three OIDC scopes. |
+| scripts/seed.json | Registers the first administrator, the subscription, the Gas Backoffice and Gas Audit resources with their scopes, the Gas User Manager client (granted the three Backoffice OIDC scopes) and the identity providers. |
 | cmd/api/bootstrap/modules/backoffice.go | RegisterBackoffice wires the catalog, GAS subscription resolver, commands and scope reader. |
-| deploy/golang-migrate/20261220000001_managed_resources.{up,down}.sql | Adds the nullable client reference, foreign key, active uniqueness and grant invariant. |
+| deploy/golang-migrate/20261222000002_backoffice.up.sql | Adds the nullable client reference, foreign key, active uniqueness and grant invariant. |
 
 ## Still open
 
 Historical manager assignment, additional machine operations, consumer ownership and credential handoff beyond the existing GAS administrative API require follow-up. The create endpoint provisions a fresh manager. Existing-client selection requires a separate binding contract.
+
+## Follow-up: superseded in part (ADR-024)
+
+Backoffice now accepts GAS-subscription clients by ownership; see [ADR-024](0024-authenticate-each-bounded-context-with-its-own-audience.md).
+
+## Follow-up: `managed_resource_id` removed
+
+The association column `backoffice.clients.managed_resource_id`, its foreign key, its grant constraint and the
+`WithManagedResource` command option no longer exist. The client created for a new protected resource is a normal
+client of the GAS subscription with `client_credentials`; the management scopes are granted with the ordinary
+`AddAllowedClient` on scopes the seed already created, with no catalog lock. `LockCatalog` and `CanReadAsManager`
+were removed. A concurrent grant on the same scope fails with the usual optimistic-concurrency conflict.

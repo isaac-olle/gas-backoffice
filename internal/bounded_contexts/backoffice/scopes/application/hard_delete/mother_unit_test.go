@@ -5,7 +5,6 @@ import (
 
 	"github.com/isaac-olle/gas-backoffice/internal/bounded_contexts/backoffice/scopes"
 	"github.com/isaac-olle/gas-backoffice/internal/bounded_contexts/backoffice/scopes/application/hard_delete"
-	"github.com/isaac-olle/gas-backoffice/internal/shared/domain/vo"
 	ids2 "github.com/isaac-olle/gas-backoffice/internal/shared/domain/vo/ids"
 	"github.com/stretchr/testify/require"
 )
@@ -14,30 +13,27 @@ type commandOpt func(*commandBuilder)
 
 type commandBuilder struct {
 	scopeId ids2.ScopeId
-	author  *vo.UserAuthor
+	owner   ids2.SubscriptionId
 }
 
 func withScopeId(scopeId ids2.ScopeId) commandOpt {
 	return func(b *commandBuilder) { b.scopeId = scopeId }
 }
 
-func withAuthor(author *vo.UserAuthor) commandOpt {
-	return func(b *commandBuilder) { b.author = author }
+func withOwner(owner ids2.SubscriptionId) commandOpt {
+	return func(b *commandBuilder) { b.owner = owner }
 }
 
 func aCommand(t *testing.T, opts ...commandOpt) *hard_delete.Command {
 	t.Helper()
-	adminId := ids2.NewUserId()
-	author, err := vo.NewUserAuthorFromString(adminId.String(), adminId.String(), vo.SystemAdministratorRole)
-	require.NoError(t, err)
 	b := &commandBuilder{
 		scopeId: ids2.NewScopeId(),
-		author:  author,
+		owner:   ids2.NewSubscriptionId(),
 	}
 	for _, o := range opts {
 		o(b)
 	}
-	return hard_delete.NewCommand(b.scopeId, b.author)
+	return hard_delete.NewCommand(b.scopeId, b.owner)
 }
 
 // aScope builds a scope owned by a random protected resource/subscription, returning
@@ -52,12 +48,4 @@ func aScope(t *testing.T) (*scopes.Scope, ids2.ScopeId, ids2.ProtectedResourceId
 	require.NoError(t, err)
 	scope.PullDomainEvents()
 	return scope, scopeId, prId, subscriptionId
-}
-
-func authorFor(t *testing.T, subscriptionId ids2.SubscriptionId) *vo.UserAuthor {
-	t.Helper()
-	author, err := vo.NewUserAuthorWithMemberships(ids2.NewUserId().String(), ids2.NewUserId().String(), vo.SubscriptionUserRole,
-		[]vo.SubscriptionMembership{{SubscriptionId: subscriptionId, SubscriptionRole: vo.UserSubscriptionRole}})
-	require.NoError(t, err)
-	return author
 }

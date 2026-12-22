@@ -8,19 +8,18 @@ import (
 	"github.com/isaac-olle/gas-backoffice/internal/bounded_contexts/backoffice/clients/vos"
 	"github.com/isaac-olle/gas-backoffice/internal/shared/app_errors"
 	"github.com/isaac-olle/gas-backoffice/internal/shared/buses/event"
-	sharedDomainServices "github.com/isaac-olle/gas-backoffice/internal/shared/domain_services"
+	"github.com/isaac-olle/gas-backoffice/internal/shared/domain/vo/ids"
 	"github.com/isaac-olle/gas-backoffice/internal/shared/persistance"
 )
 
 type Service struct {
 	clientFinder *domain_services.ClientFinder
-	authorizer   *sharedDomainServices.SubscriptionAuthorizer
 	repository   clients.Repository
 	eventBus     event.Bus
 }
 
-func NewService(clientFinder *domain_services.ClientFinder, repository clients.Repository, eventBus event.Bus, authorizer *sharedDomainServices.SubscriptionAuthorizer) *Service {
-	return &Service{clientFinder: clientFinder, repository: repository, eventBus: eventBus, authorizer: authorizer}
+func NewService(clientFinder *domain_services.ClientFinder, repository clients.Repository, eventBus event.Bus) *Service {
+	return &Service{clientFinder: clientFinder, repository: repository, eventBus: eventBus}
 }
 
 func (s *Service) Remove(ctx context.Context, cmd *Command) error {
@@ -34,7 +33,7 @@ func (s *Service) Remove(ctx context.Context, cmd *Command) error {
 		return app_errors.AddTrace(err)
 	}
 
-	if err = s.authorizer.Check(client, cmd.author); err != nil {
+	if err = client.EnsureSubscriptionAccess([]ids.SubscriptionId{cmd.owner}); err != nil {
 		return app_errors.AddTrace(err)
 	}
 

@@ -13,7 +13,7 @@ import (
 	eventmocks "github.com/isaac-olle/gas-backoffice/internal/shared/buses/event/mocks"
 	"github.com/isaac-olle/gas-backoffice/internal/shared/domain/vo"
 	"github.com/isaac-olle/gas-backoffice/internal/shared/domain/vo/ids"
-	"github.com/isaac-olle/gas-backoffice/internal/shared/events/backoffice"
+	userManagerEvents "github.com/isaac-olle/gas-backoffice/internal/shared/events/user_manager"
 	"github.com/isaac-olle/gas-backoffice/internal/shared/persistance"
 	"github.com/stretchr/testify/mock"
 	"github.com/stretchr/testify/require"
@@ -64,7 +64,7 @@ func TestSoftDelete(t *testing.T) {
 			if tt.wantErrType == "" {
 				bus.EXPECT().Publish(mock.Anything, mock.MatchedBy(func(events []event.Event) bool {
 					return repo.deletes == 1 && len(events) == 1 &&
-						events[0].Type() == backoffice.SubscriptionDeletedType && events[0].AggregateID() == subID.String()
+						events[0].Type() == userManagerEvents.SubscriptionDeletedType && events[0].AggregateID() == subID.String()
 				})).Once()
 			}
 			service := soft_delete.NewService(domain_services.NewSubscriptionFinder(repo), repo, bus)

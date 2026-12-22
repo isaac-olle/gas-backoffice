@@ -40,7 +40,7 @@ internal/                                   (Go)
 │   │   └── <action>/           one directory per use case: command.go|query.go + service.go
 │   ├── infrastructure/         postgresql.go, projection repositories, other adapters
 │   └── mocks/                  generated from contracts.go (mockery)
-├── server/                     HTTP: handlers/<aggregate>/, middlewares/, route_providers/
+├── server/                     HTTP by context: <bc>/{handlers,middleware,route_provider.go}, shared/ (ADR-023)
 └── shared/                     app_errors, buses, domain (aggregate, vo, ids, criteria),
                                 domain_services, events/<bc>/, persistance, logger
 cmd/api/bootstrap/              composition root: modules/<bc>.go wires repos, services, handlers
@@ -135,8 +135,10 @@ v2/tests/{unit,integration}/, v2/tests/support.py
 
 - Callers tell the aggregate what to do; they do not read its state to decide for it.
   `scope.EnsureClientSubscription(clientSubscriptionId)`, not `if scope.SubscriptionId() == ...`.
-- Authorization is the same: `SubscriptionAuthorizer.Check(resource, author)` calls
-  `resource.EnsureSubscriptionAccess(author.SubscriptionIDs())`.
+- Authorization is the same. In user manager, `SubscriptionAuthorizer.Check(resource, author)` (it lives in
+  user manager) calls `resource.EnsureSubscriptionAccess(author.SubscriptionIDs())`. Backoffice and security
+  callers are machine clients of one subscription, so they only check ownership:
+  `resource.EnsureSubscriptionAccess([]ids.SubscriptionId{cmd.owner})` ([ADR-024](docs/adr/0024-authenticate-each-bounded-context-with-its-own-audience.md)).
 - Getters are an exception for ids needed to wire things, not a way to make decisions outside the
   aggregate. A `get` use case may return the aggregate to the infrastructure layer, which converts it with
   `ToPrimitives()`; nothing else reads its internals.
@@ -153,7 +155,8 @@ v2/tests/{unit,integration}/, v2/tests/support.py
      input is a `BadRequestError`.
   2. **get:** use a Finder when the use case requires a single aggregate to exist. Use the repository's
      `SearchById` directly when a missing row is an expected result. Load each aggregate **once** per request.
-  3. **check:** authorization (`authorizer.Check(aggregate, cmd.author)`) and cross-aggregate invariants
+  3. **check:** authorization (user manager: `authorizer.Check(aggregate, cmd.author)`; backoffice and security:
+     ownership via `cmd.owner`) and cross-aggregate invariants
      (`scope.EnsureClientSubscription(...)`, duplicate-name checkers).
   4. **set:** call the aggregate's behavior method (or `NewXxx` on create).
   5. **publish:** use `repository.Insert(ctx, aggregate)` for a new ID and
@@ -164,8 +167,9 @@ v2/tests/{unit,integration}/, v2/tests/support.py
 - A service depends only on contracts owned by its module. It never calls another module's infrastructure
   or a shared port directly; cross-module communication goes through a projection, an event, or a
   command/query bus (only by explicit consensus).
-- Protected use cases receive the `Author` explicitly in the command/query; the handler takes it from the
-  authenticated context. The service does not read it from a hidden context value.
+- Protected user manager use cases receive the `Author` explicitly in the command/query; backoffice and
+  security use cases receive the owning subscription (`owner`) instead and never an `Author`. The handler
+  takes it from the authenticated context. The service does not read it from a hidden context value.
 - Inject Finders (`domain_services/<aggregate>_finder.go`): they do `SearchById`, map a nil result to a
   typed `NotFoundError` and wrap infrastructure errors. Event handlers return Finder errors to the consumer,
   which records failed deliveries through `FailedEventsRepository`.
@@ -188,7 +192,7 @@ v2/tests/{unit,integration}/, v2/tests/support.py
 
 ## 8. Events
 
-- Events are typed structs in `shared/events/<bc>/`, one file each, embedding `event.BaseEvent`, with a
+- Events are typed structs in `shared/events/<bc>/` (one folder per context that emits events: `backoffice`, `user_manager`, `protocol`, `security`), one file each, embedding `event.BaseEvent`, with a
   `Type` constant `"<bc>.<aggregate>.<past_verb>"` (`backoffice.scope.created`), a `NewXxx(...)` constructor
   and a `Data` map. Each has a builder registered in a `BuilderRegistry` to rebuild it from primitives.
 - Aggregates record events in behavior methods; the service publishes them **after** saving.
@@ -280,7 +284,8 @@ v2/tests/{unit,integration}/, v2/tests/support.py
 - Operations on a relation are sub-resources of the resource that owns the relation:
   `POST|DELETE /scopes/:scope_id/allowed-clients/:client_id`.
 - Lists are filtered by the caller: `GET /clients`, `GET /protected-resources`.
-- Prefix the data API with `/v1`; protocol endpoints keep the protocol's own paths (`/oidc/...`).
+- When adding an authenticated Backoffice or Audit endpoint, follow [sync-endpoint-scopes](.claude/skills/sync-endpoint-scopes/SKILL.md) to seed the operation on its owning protected resource.
+- Every endpoint is under `/v1/<bounded_context>/...` (`user_manager`, `backoffice`, `audit`, `oauth2`); the seed is `/v1/seed`. See [ADR-023](docs/adr/0023-organize-the-http-server-by-bounded-context.md).
 - Status codes: create `201` without body, other commands `204`, reads `200` with the primitives.
 - **Iqana:** `POST /reports` returns `202` with a server-generated id, `GET /reports/{id}`,
   `GET /reports`, `GET /reports/{id}/events|usage`. It does not follow the `PUT` rule; a new create
@@ -313,7 +318,7 @@ v2/tests/{unit,integration}/, v2/tests/support.py
   adapter checks reuse of the verified `jti` within its process. See [ADR-009](docs/adr/0009-validate-and-consume-client-assertions.md).
 - **Chain of responsibility:** the error middleware runs every `ErrorManager` in turn. The execution BC's client authentication tries each `Method` until one
   `CanProcess` the credentials.
-- Protected backoffice routes declare their accepted actors in the shared access middleware (ADR-020).
+- Each bounded context defines its authentication rules in its own `server/<bc>/middleware/authentication.go`, which delegates to the shared JWT authenticator; routes then enforce one scope each with `ScopeMiddleware` ([ADR-024](docs/adr/0024-authenticate-each-bounded-context-with-its-own-audience.md), [ADR-026](docs/adr/0026-give-each-new-protected-resource-an-ordinary-gas-client.md)).
 - **Strategies:** subscription `Resolver`,
   `ErrorPresenter` (API, OAuth2, OpenID). **Iqana:** the metric strategies (`metric_strategies.py`) compute
   each measurement operation.

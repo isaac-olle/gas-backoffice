@@ -5,19 +5,18 @@ import (
 	"github.com/isaac-olle/gas-backoffice/internal/shared/events/backoffice"
 	"github.com/isaac-olle/gas-backoffice/internal/shared/events/protocol"
 	"github.com/isaac-olle/gas-backoffice/internal/shared/events/security"
+	userManagerEvents "github.com/isaac-olle/gas-backoffice/internal/shared/events/user_manager"
 )
 
 func RegisterEventBuilders(registry *event.BuilderRegistry) {
-	registry.Register(backoffice.AdminCreatedType, backoffice.NewAdminCreatedBuilder())
-	registry.Register(backoffice.AdminNameChangedType, backoffice.NewAdminNameChangedBuilder())
-	registry.Register(backoffice.UserCreatedType, backoffice.NewUserCreatedBuilder())
-	registry.Register(backoffice.UserDeletedType, backoffice.NewUserDeletedBuilder())
-	registry.Register(backoffice.UserNameChangedType, backoffice.NewUserNameChangedBuilder())
-	registry.Register(backoffice.SessionCreatedType, backoffice.NewSessionCreatedBuilder())
-	registry.Register(backoffice.SubscriptionCreatedType, backoffice.NewSubscriptionCreatedBuilder())
-	registry.Register(backoffice.SubscriptionDeletedType, backoffice.NewSubscriptionDeletedBuilder())
-	registry.Register(backoffice.SubscriptionMemberAddedType, backoffice.NewSubscriptionMemberAddedBuilder())
-	registry.Register(backoffice.SubscriptionMemberRemovedType, backoffice.NewSubscriptionMemberRemovedBuilder())
+	registry.Register(userManagerEvents.UserCreatedType, userManagerEvents.NewUserCreatedBuilder())
+	registry.Register(userManagerEvents.UserDeletedType, userManagerEvents.NewUserDeletedBuilder())
+	registry.Register(userManagerEvents.UserNameChangedType, userManagerEvents.NewUserNameChangedBuilder())
+	registry.Register(userManagerEvents.SessionCreatedType, userManagerEvents.NewSessionCreatedBuilder())
+	registry.Register(userManagerEvents.SubscriptionCreatedType, userManagerEvents.NewSubscriptionCreatedBuilder())
+	registry.Register(userManagerEvents.SubscriptionDeletedType, userManagerEvents.NewSubscriptionDeletedBuilder())
+	registry.Register(userManagerEvents.SubscriptionMemberAddedType, userManagerEvents.NewSubscriptionMemberAddedBuilder())
+	registry.Register(userManagerEvents.SubscriptionMemberRemovedType, userManagerEvents.NewSubscriptionMemberRemovedBuilder())
 	registry.Register(backoffice.ClientCreatedType, backoffice.NewClientCreatedBuilder())
 	registry.Register(backoffice.ClientDeletedType, backoffice.NewClientDeletedBuilder())
 	registry.Register(backoffice.ClientEnabledType, backoffice.NewClientEnabledBuilder())

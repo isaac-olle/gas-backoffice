@@ -15,7 +15,6 @@ import (
 	csmocks "github.com/isaac-olle/gas-backoffice/internal/bounded_contexts/security/client_secrets/mocks"
 	"github.com/isaac-olle/gas-backoffice/internal/shared/app_errors"
 	"github.com/isaac-olle/gas-backoffice/internal/shared/domain/vo/ids"
-	sharedDomainServices "github.com/isaac-olle/gas-backoffice/internal/shared/domain_services"
 )
 
 func assertErrCode(t *testing.T, err error, code app_errors.ErrorCode) {
@@ -26,11 +25,11 @@ func assertErrCode(t *testing.T, err error, code app_errors.ErrorCode) {
 }
 
 func ownerCmd(t *testing.T, f secretFixture) *hard_delete.Command {
-	return hard_delete.NewCommand(f.id.String(), f.clientId.String(), authorFor(t, f.subscriptionId))
+	return hard_delete.NewCommand(f.id.String(), f.clientId.String(), f.subscriptionId)
 }
 
 func newService(repo *csmocks.MockRepository) *hard_delete.Service {
-	return hard_delete.NewService(repo, sharedDomainServices.NewSubscriptionAuthorizer())
+	return hard_delete.NewService(repo)
 }
 
 func TestHardDeleteClientSecretService(t *testing.T) {
@@ -54,7 +53,7 @@ func TestHardDeleteClientSecretService(t *testing.T) {
 		{
 			name: "rejects invalid id",
 			buildCmd: func(t *testing.T, f secretFixture) *hard_delete.Command {
-				return hard_delete.NewCommand("not-a-valid-uuid", f.clientId.String(), authorFor(t, f.subscriptionId))
+				return hard_delete.NewCommand("not-a-valid-uuid", f.clientId.String(), f.subscriptionId)
 			},
 			wantErr:     true,
 			wantErrCode: client_secrets.ErrClientSecretNotFound,
@@ -62,7 +61,7 @@ func TestHardDeleteClientSecretService(t *testing.T) {
 		{
 			name: "rejects invalid client id",
 			buildCmd: func(t *testing.T, f secretFixture) *hard_delete.Command {
-				return hard_delete.NewCommand(f.id.String(), "not-a-uuid", authorFor(t, f.subscriptionId))
+				return hard_delete.NewCommand(f.id.String(), "not-a-uuid", f.subscriptionId)
 			},
 			wantErr:     true,
 			wantErrCode: client_secrets.ErrInvalidOwnership,
@@ -96,9 +95,9 @@ func TestHardDeleteClientSecretService(t *testing.T) {
 			wantErrCode: client_secrets.ErrClientSecretNotFound,
 		},
 		{
-			name: "returns forbidden when author lacks subscription access",
+			name: "returns forbidden when owner lacks subscription access",
 			buildCmd: func(t *testing.T, f secretFixture) *hard_delete.Command {
-				return hard_delete.NewCommand(f.id.String(), f.clientId.String(), authorFor(t, ids.NewSubscriptionId()))
+				return hard_delete.NewCommand(f.id.String(), f.clientId.String(), ids.NewSubscriptionId())
 			},
 			setupRepo: func(t *testing.T, repo *csmocks.MockRepository, f secretFixture) {
 				repo.EXPECT().SearchById(mock.Anything, f.id).Return(aSecret(t, f), nil)
@@ -109,7 +108,7 @@ func TestHardDeleteClientSecretService(t *testing.T) {
 		{
 			name: "returns forbidden when the secret belongs to a different client",
 			buildCmd: func(t *testing.T, f secretFixture) *hard_delete.Command {
-				return hard_delete.NewCommand(f.id.String(), uuid.New().String(), authorFor(t, f.subscriptionId))
+				return hard_delete.NewCommand(f.id.String(), uuid.New().String(), f.subscriptionId)
 			},
 			setupRepo: func(t *testing.T, repo *csmocks.MockRepository, f secretFixture) {
 				repo.EXPECT().SearchById(mock.Anything, f.id).Return(aSecret(t, f), nil)

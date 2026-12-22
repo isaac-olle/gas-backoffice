@@ -7,7 +7,7 @@ import (
 	"github.com/isaac-olle/gas-backoffice/internal/shared/domain/vo"
 
 	"github.com/isaac-olle/gas-backoffice/internal/shared/domain/vo/ids"
-	"github.com/isaac-olle/gas-backoffice/internal/shared/events/backoffice"
+	userManagerEvents "github.com/isaac-olle/gas-backoffice/internal/shared/events/user_manager"
 )
 
 var userAggregateName aggregate.Name = aggregate.User
@@ -51,7 +51,7 @@ func NewUser(id ids.UserId, name, email string, role vo.Role, isSystem bool) (*U
 		version:         1,
 		subscriptionIds: vo.NewEmptySetVo[ids.SubscriptionId](),
 		memberships:     []vo.SubscriptionMembership{}}
-	u.Record(backoffice.NewUserCreated(id.String(), n.String()))
+	u.Record(userManagerEvents.NewUserCreated(id.String(), n.String()))
 	return u, nil
 }
 func NewSystemAdministrator(id ids.UserId, name, email string) (*User, error) {
@@ -160,7 +160,9 @@ func (u *User) EnsureUserAccess(a *vo.UserAuthor) error {
 }
 func (u *User) ChangeName(n vos.UserName) error {
 	u.name = n
-	u.Record(backoffice.NewUserNameChanged(u.id.String(), n.String()))
+	u.Record(userManagerEvents.NewUserNameChanged(u.id.String(), n.String()))
 	return nil
 }
-func (u *User) Delete() { u.Record(backoffice.NewUserDeleted(u.id.String(), u.authorId.String())) }
+func (u *User) Delete() {
+	u.Record(userManagerEvents.NewUserDeleted(u.id.String(), u.authorId.String()))
+}

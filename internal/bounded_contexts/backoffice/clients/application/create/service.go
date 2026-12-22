@@ -32,6 +32,9 @@ func (s *Service) Create(ctx context.Context, cmd *Command) error {
 	}
 
 	if err = s.repository.Insert(ctx, client); err != nil {
+		if errors.Is(err, persistance.ErrDuplicateName) {
+			return app_errors.ConflictError(clients.ErrClientDuplicateName)
+		}
 		if errors.Is(err, persistance.ErrParentUnavailable) {
 			return app_errors.NotFoundError(clients.ErrClientNotSaved).WithDescription("active subscription not found")
 		}

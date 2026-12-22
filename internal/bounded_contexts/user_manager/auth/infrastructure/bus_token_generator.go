@@ -6,8 +6,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/isaac-olle/gas-backoffice/internal/bounded_contexts/user_manager/auth"
 	generateJwtByPrId "github.com/isaac-olle/gas-backoffice/internal/bounded_contexts/security/key_pairs/application/generate_jwt_by_pr_id"
+	"github.com/isaac-olle/gas-backoffice/internal/bounded_contexts/user_manager/auth"
 	"github.com/isaac-olle/gas-backoffice/internal/shared/buses/query"
 	"github.com/isaac-olle/gas-backoffice/internal/shared/domain/vo"
 )
@@ -15,10 +15,13 @@ import (
 type BusTokenGenerator struct {
 	queryBus            query.Bus
 	protectedResourceId string
+	audience            string
 }
 
-func NewBusTokenGenerator(queryBus query.Bus, protectedResourceId string) *BusTokenGenerator {
-	return &BusTokenGenerator{queryBus: queryBus, protectedResourceId: protectedResourceId}
+// NewBusTokenGenerator signs session tokens with the key of protectedResourceId. audience is the
+// user manager's own URL, which its verifiers require as "aud".
+func NewBusTokenGenerator(queryBus query.Bus, protectedResourceId, audience string) *BusTokenGenerator {
+	return &BusTokenGenerator{queryBus: queryBus, protectedResourceId: protectedResourceId, audience: audience}
 }
 
 func (g *BusTokenGenerator) Generate(ctx context.Context, session *auth.Session) (string, error) {
@@ -39,7 +42,7 @@ func (g *BusTokenGenerator) GenerateRefreshToken(ctx context.Context, session *a
 
 func (g *BusTokenGenerator) sessionTokenQuery(p *auth.SessionPrimitives, expiresIn time.Duration, tokenType string) *generateJwtByPrId.Query {
 	qry := generateJwtByPrId.NewQuery(g.protectedResourceId, p.UserId, expiresIn).
-		WithAudience(g.protectedResourceId).
+		WithAudience(g.audience).
 		WithExtraClaim(auth.TokenTypeClaim, tokenType).
 		WithExtraClaim("sid", p.SessionId).
 		WithExtraClaim("system_role", p.Role).

@@ -9,7 +9,7 @@ import (
 
 	"github.com/isaac-olle/gas-backoffice/internal/shared/buses/event"
 	"github.com/isaac-olle/gas-backoffice/internal/shared/buses/event/application/outbox"
-	"github.com/isaac-olle/gas-backoffice/internal/shared/events/backoffice"
+	userManagerEvents "github.com/isaac-olle/gas-backoffice/internal/shared/events/user_manager"
 	"github.com/stretchr/testify/require"
 )
 
@@ -54,8 +54,8 @@ func (b *eventBus) Publish(ctx context.Context, events []event.Event) error {
 
 func TestOutboxConsumerPublishesUpToBatchSize(t *testing.T) {
 	t.Parallel()
-	first := backoffice.NewSubscriptionMemberRemoved("subscription", "first")
-	second := backoffice.NewSubscriptionMemberRemoved("subscription", "second")
+	first := userManagerEvents.NewSubscriptionMemberRemoved("subscription", "first")
+	second := userManagerEvents.NewSubscriptionMemberRemoved("subscription", "second")
 	repo := &pendingEvents{pending: []event.Event{first, second}}
 	bus := &eventBus{}
 	consumer := outbox.NewOutboxConsumer(t.Context(), repo, bus, nil, time.Second, 1, nil)
@@ -67,8 +67,8 @@ func TestOutboxConsumerPublishesUpToBatchSize(t *testing.T) {
 
 func TestOutboxConsumerHandsOffCurrentClaimOnShutdown(t *testing.T) {
 	t.Parallel()
-	first := backoffice.NewSubscriptionMemberRemoved("subscription", "first")
-	second := backoffice.NewSubscriptionMemberRemoved("subscription", "second")
+	first := userManagerEvents.NewSubscriptionMemberRemoved("subscription", "first")
+	second := userManagerEvents.NewSubscriptionMemberRemoved("subscription", "second")
 	ctx, cancel := context.WithCancel(t.Context())
 	defer cancel()
 	repo := &pendingEvents{pending: []event.Event{first, second}, onPop: cancel}
@@ -83,7 +83,7 @@ func TestOutboxConsumerHandsOffCurrentClaimOnShutdown(t *testing.T) {
 func TestOutboxConsumerReturnsFetchAndPublishErrors(t *testing.T) {
 	t.Parallel()
 
-	evt := backoffice.NewSubscriptionMemberRemoved("subscription", "user")
+	evt := userManagerEvents.NewSubscriptionMemberRemoved("subscription", "user")
 	publishErr := errors.New("bus could not accept event")
 	bus := &eventBus{err: publishErr}
 	repo := &pendingEvents{pending: []event.Event{evt}, err: event.ErrCorruptEvent}
@@ -110,7 +110,7 @@ func TestOutboxConsumerWaitsForRunningBeforePolling(t *testing.T) {
 			t.Parallel()
 			synctest.Test(t, func(t *testing.T) {
 				serverReady := make(chan struct{})
-				evt := backoffice.NewSubscriptionMemberRemoved("subscription", "user")
+				evt := userManagerEvents.NewSubscriptionMemberRemoved("subscription", "user")
 				repo := &pendingEvents{pending: []event.Event{evt}}
 				bus := &eventBus{}
 				consumer := outbox.NewOutboxConsumer(t.Context(), repo, bus, serverReady, time.Hour, 1, nil)

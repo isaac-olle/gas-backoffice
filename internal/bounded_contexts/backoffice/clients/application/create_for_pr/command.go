@@ -10,13 +10,12 @@ import (
 const CommandType command.Type = "command.backoffice.client.create_for_pr"
 
 type Command struct {
-	id       ids.ClientId
-	resource ids.ProtectedResourceId
-	name     string
+	id   ids.ClientId
+	name string
 }
 
-func NewCommand(id ids.ClientId, resource ids.ProtectedResourceId, name string) *Command {
-	return &Command{id: id, resource: resource, name: name}
+func NewCommand(id ids.ClientId, name string) *Command {
+	return &Command{id: id, name: name}
 }
 
 func (c *Command) Type() command.Type { return CommandType }

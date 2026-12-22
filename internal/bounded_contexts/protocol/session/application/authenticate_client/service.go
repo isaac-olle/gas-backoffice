@@ -9,7 +9,7 @@ import (
 var ErrNoAuthenticationMethod app_errors.ErrorCode = "NO_AUTHENTICATION_METHOD"
 
 // Credentials is a neutral view of whatever authentication material the
-// /oidc/token request carried (Authorization header, form fields). Building
+// /v1/oauth2/token request carried (Authorization header, form fields). Building
 // it is the HTTP layer's job; deciding what it means is this package's job.
 type Credentials struct {
 	AuthorizationHeader string
@@ -27,7 +27,7 @@ type Result struct {
 	IsPublic bool
 }
 
-// Method resolves one specific way a client can authenticate at /oidc/token.
+// Method resolves one specific way a client can authenticate at /v1/oauth2/token.
 type Method interface {
 	CanProcess(creds Credentials) bool
 	Authenticate(ctx context.Context, creds Credentials) (Result, error)

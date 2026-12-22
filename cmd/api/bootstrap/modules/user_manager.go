@@ -1,6 +1,7 @@
 package modules
 
 import (
+	totalsInfra "github.com/isaac-olle/gas-backoffice/internal/bounded_contexts/audit/totals/infrastructure"
 	"github.com/isaac-olle/gas-backoffice/internal/bounded_contexts/user_manager/auth"
 	"github.com/isaac-olle/gas-backoffice/internal/bounded_contexts/user_manager/auth/application/authenticate"
 	sessionExchangeToken "github.com/isaac-olle/gas-backoffice/internal/bounded_contexts/user_manager/auth/application/create_session"
@@ -12,6 +13,8 @@ import (
 	authInfra "github.com/isaac-olle/gas-backoffice/internal/bounded_contexts/user_manager/auth/infrastructure"
 	"github.com/isaac-olle/gas-backoffice/internal/bounded_contexts/user_manager/auth/infrastructure/helpers/oidc"
 	userProjectionInfra "github.com/isaac-olle/gas-backoffice/internal/bounded_contexts/user_manager/auth/infrastructure/user_projection"
+	sharedDomainServices "github.com/isaac-olle/gas-backoffice/internal/bounded_contexts/user_manager/domain_services"
+	"github.com/isaac-olle/gas-backoffice/internal/bounded_contexts/user_manager/subscriptions"
 	subscriptionEventHandlers "github.com/isaac-olle/gas-backoffice/internal/bounded_contexts/user_manager/subscriptions/application/_event_handlers"
 	subscriptionAddMember "github.com/isaac-olle/gas-backoffice/internal/bounded_contexts/user_manager/subscriptions/application/add_member"
 	subscriptionCreate "github.com/isaac-olle/gas-backoffice/internal/bounded_contexts/user_manager/subscriptions/application/create"
@@ -21,7 +24,6 @@ import (
 	subscriptionUpdateName "github.com/isaac-olle/gas-backoffice/internal/bounded_contexts/user_manager/subscriptions/application/update_name"
 	subscriptionDomainServices "github.com/isaac-olle/gas-backoffice/internal/bounded_contexts/user_manager/subscriptions/domain_services"
 	subscriptionInfra "github.com/isaac-olle/gas-backoffice/internal/bounded_contexts/user_manager/subscriptions/infrastructure"
-	userEventHandlers "github.com/isaac-olle/gas-backoffice/internal/bounded_contexts/user_manager/users/application/_event_handlers"
 	userChangeName "github.com/isaac-olle/gas-backoffice/internal/bounded_contexts/user_manager/users/application/change_name"
 	userCreateTenant "github.com/isaac-olle/gas-backoffice/internal/bounded_contexts/user_manager/users/application/create_user"
 	userGet "github.com/isaac-olle/gas-backoffice/internal/bounded_contexts/user_manager/users/application/get"
@@ -33,17 +35,16 @@ import (
 	"github.com/isaac-olle/gas-backoffice/internal/shared/buses/command"
 	event2 "github.com/isaac-olle/gas-backoffice/internal/shared/buses/event"
 	"github.com/isaac-olle/gas-backoffice/internal/shared/buses/query"
-	sharedDomainServices "github.com/isaac-olle/gas-backoffice/internal/shared/domain_services"
-	"github.com/isaac-olle/gas-backoffice/internal/shared/events/backoffice"
+	backofficeEvents "github.com/isaac-olle/gas-backoffice/internal/shared/events/backoffice"
+	userManagerEvents "github.com/isaac-olle/gas-backoffice/internal/shared/events/user_manager"
 	"github.com/isaac-olle/gas-backoffice/internal/shared/persistance"
-	postgresInfra "github.com/isaac-olle/gas-backoffice/internal/shared/persistance/infrastructure"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
 func RegisterUserManager(
-	pool *pgxpool.Pool, totalsRepository *postgresInfra.TotalsRepository, cmdBus command.Bus, qryBus query.Bus, evtBus event2.Bus,
+	pool *pgxpool.Pool, totalsRepository *totalsInfra.TotalsRepository, cmdBus command.Bus, qryBus query.Bus, evtBus event2.Bus,
 	subscriberRegistry event2.SubscriberRegistry, encrypter persistance.Encrypter, uow persistance.UnitOfWork,
-	backofficeClientId, backofficeProtectedResourceId, backofficeClientRedirectUri, backofficeClientSecret string,
+	backofficeClientId, backofficeProtectedResourceId, backofficeClientRedirectUri, backofficeClientSecret, sessionAudience string,
 	tokenEndpoint, authorizeEndpoint, jwksEndpoint string,
 ) auth.SessionTokenResolver {
 	sessionRepo := authInfra.NewPostgresSessionRepository(pool, encrypter)
@@ -73,19 +74,11 @@ func RegisterUserManager(
 	qryBus.Register(userList.QueryType, userList.NewQueryHandler(userList.NewService(userRepo, userTotals)))
 	qryBus.Register(subscriptionList.QueryType, subscriptionList.NewQueryHandler(subscriptionList.NewService(subscriptionRepo, subscriptionAuthorizer, subscriptionTotals)))
 
-	RegisterInMemorySubscriber(subscriberRegistry, event2.NewInMemorySubscriber[backoffice.UserCreated](
-		"increment-user-totals", userEventHandlers.NewIncrementUserTotalOnUserCreated(userTotals, userRepo).Handle))
-	RegisterInMemorySubscriber(subscriberRegistry, event2.NewInMemorySubscriber[backoffice.UserDeleted](
-		"decrement-user-totals", userEventHandlers.NewDecrementUserTotalOnUserDeleted(userTotals).Handle))
-
-	RegisterInMemorySubscriber(subscriberRegistry, event2.NewInMemorySubscriber[backoffice.SubscriptionCreated](
-		"increment-subscription-totals", subscriptionEventHandlers.NewIncrementSubscriptionTotalOnSubscriptionCreated(subscriptionTotals).Handle))
-	RegisterInMemorySubscriber(subscriberRegistry, event2.NewInMemorySubscriber[backoffice.SubscriptionDeleted](
-		"decrement-subscription-totals", subscriptionEventHandlers.NewDecrementSubscriptionTotalOnSubscriptionDeleted(subscriptionTotals).Handle))
-
 	subscriptionMemberProjection := subscriptionEventHandlers.NewMemberProjectionHandler(pool)
-	RegisterInMemorySubscriber(subscriberRegistry, event2.NewInMemorySubscriber[backoffice.SubscriptionMemberAdded]("project-member-added", subscriptionMemberProjection.Add))
-	RegisterInMemorySubscriber(subscriberRegistry, event2.NewInMemorySubscriber[backoffice.SubscriptionMemberRemoved]("project-member-removed", subscriptionMemberProjection.Remove))
+	RegisterInMemorySubscriber(subscriberRegistry, event2.NewInMemorySubscriber[userManagerEvents.SubscriptionMemberAdded]("project-member-added", subscriptionMemberProjection.Add))
+	RegisterInMemorySubscriber(subscriberRegistry, event2.NewInMemorySubscriber[userManagerEvents.SubscriptionMemberRemoved]("project-member-removed", subscriptionMemberProjection.Remove))
+
+	registerResourceProjection(subscriberRegistry, subscriptionInfra.NewPostgresResourceProjection(pool))
 
 	idpConfigRepo := authInfra.NewPostgresIdpConfigRepository(pool)
 
@@ -100,7 +93,7 @@ func RegisterUserManager(
 	idTokenVerifier := authInfra.NewGasIdTokenVerifier(jwksEndpoint, backofficeProtectedResourceId, backofficeClientId)
 	tokenClient := authInfra.NewHttpTokenEndpointClient(tokenEndpoint, backofficeClientId, backofficeClientSecret, backofficeClientRedirectUri, idTokenVerifier)
 	userProjectionRepo := userProjectionInfra.NewUserProjectionRepository(pool)
-	tokenGenerator := authInfra.NewBusTokenGenerator(qryBus, backofficeProtectedResourceId)
+	tokenGenerator := authInfra.NewBusTokenGenerator(qryBus, backofficeProtectedResourceId, sessionAudience)
 	csrfTokenGenerator := authInfra.RandomCSRFTokenGenerator{}
 	qryBus.Register(sessionExchangeToken.QueryType,
 		sessionExchangeToken.NewQueryHandler(sessionExchangeToken.NewService(tokenClient,
@@ -111,8 +104,8 @@ func RegisterUserManager(
 			csrfTokenGenerator,
 			sessionRepo,
 			evtBus)))
-	refreshTokenVerifier := authInfra.NewRefreshTokenVerifier(qryBus, backofficeProtectedResourceId)
-	accessTokenVerifier := authInfra.NewAccessTokenVerifier(qryBus, backofficeProtectedResourceId)
+	refreshTokenVerifier := authInfra.NewRefreshTokenVerifier(qryBus, backofficeProtectedResourceId, sessionAudience)
+	accessTokenVerifier := authInfra.NewAccessTokenVerifier(qryBus, backofficeProtectedResourceId, sessionAudience)
 	sessionResolver := authDomainServices.NewSessionTokenResolver(accessTokenVerifier, refreshTokenVerifier, sessionRepo)
 	userProjectionFinder := authDomainServices.NewUserProjectionFinder(userProjectionRepo)
 	refreshService := sessionRefresh.NewService(sessionResolver, tokenGenerator, tokenGenerator, sessionRepo, userProjectionFinder, evtBus)
@@ -123,4 +116,22 @@ func RegisterUserManager(
 	authenticationService := authenticate.NewService(sessionResolver, userProjectionFinder)
 	qryBus.Register(authenticate.QueryType, authenticate.NewQueryHandler(authenticationService))
 	return sessionResolver
+}
+
+// registerResourceProjection keeps the subscription resource read model in step with Backoffice events.
+func registerResourceProjection(registry event2.SubscriberRegistry, projection subscriptions.ResourceProjection) {
+	assignClient := subscriptionEventHandlers.NewAssignClientOnClientCreated(projection)
+	releaseClient := subscriptionEventHandlers.NewReleaseClientOnClientDeleted(projection)
+	assignResource := subscriptionEventHandlers.NewAssignProtectedResourceOnProtectedResourceCreated(projection)
+	renameResource := subscriptionEventHandlers.NewAssignProtectedResourceOnProtectedResourceNameUpdated(projection)
+	releaseResource := subscriptionEventHandlers.NewReleaseProtectedResourceOnProtectedResourceDeleted(projection)
+	assignScope := subscriptionEventHandlers.NewAssignScopeOnScopeCreated(projection)
+	releaseScope := subscriptionEventHandlers.NewReleaseScopeOnScopeDeleted(projection)
+	RegisterInMemorySubscriber(registry, event2.NewInMemorySubscriber[backofficeEvents.ClientCreated]("assign-client-on-created", assignClient.Handle))
+	RegisterInMemorySubscriber(registry, event2.NewInMemorySubscriber[backofficeEvents.ClientDeleted]("release-client-on-deleted", releaseClient.Handle))
+	RegisterInMemorySubscriber(registry, event2.NewInMemorySubscriber[backofficeEvents.ProtectedResourceCreated]("assign-resource-on-created", assignResource.Handle))
+	RegisterInMemorySubscriber(registry, event2.NewInMemorySubscriber[backofficeEvents.ProtectedResourceNameUpdated]("assign-resource-on-renamed", renameResource.Handle))
+	RegisterInMemorySubscriber(registry, event2.NewInMemorySubscriber[backofficeEvents.ProtectedResourceDeleted]("release-resource-on-deleted", releaseResource.Handle))
+	RegisterInMemorySubscriber(registry, event2.NewInMemorySubscriber[backofficeEvents.ScopeCreated]("assign-scope-on-created", assignScope.Handle))
+	RegisterInMemorySubscriber(registry, event2.NewInMemorySubscriber[backofficeEvents.ScopeDeleted]("release-scope-on-deleted", releaseScope.Handle))
 }

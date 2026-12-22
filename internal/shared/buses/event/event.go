@@ -32,8 +32,6 @@ type BaseEvent struct {
 	external      bool
 	eventType     Type
 	aggregateType sharedtypes.AggregateName
-	authorID      string
-	authorRole    string
 }
 
 func NewEvent(aggregateID string, eventType Type, external bool, data map[string]any, aggregateType sharedtypes.AggregateName) BaseEvent {
@@ -68,7 +66,5 @@ func (b BaseEvent) Primitives() *Primitives {
 		OccurredOn:    b.OccurredOn(),
 		External:      b.External(),
 		Data:          b.Data(),
-		AuthorId:      b.authorID,
-		AuthorRole:    b.authorRole,
 	}
 }

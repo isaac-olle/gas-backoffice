@@ -8,9 +8,7 @@ import (
 	"github.com/isaac-olle/gas-backoffice/internal/shared/app_errors"
 	"github.com/isaac-olle/gas-backoffice/internal/shared/buses/event"
 	eventmocks "github.com/isaac-olle/gas-backoffice/internal/shared/buses/event/mocks"
-	"github.com/isaac-olle/gas-backoffice/internal/shared/domain/vo"
 	ids2 "github.com/isaac-olle/gas-backoffice/internal/shared/domain/vo/ids"
-	sharedDomainServices "github.com/isaac-olle/gas-backoffice/internal/shared/domain_services"
 	backofficeEvents "github.com/isaac-olle/gas-backoffice/internal/shared/events/backoffice"
 	"github.com/isaac-olle/gas-backoffice/internal/shared/persistance"
 
@@ -33,9 +31,6 @@ func TestAddRedirectUri(t *testing.T) {
 		repo, bus := newMocks(t)
 		subscriptionId := ids2.NewSubscriptionId()
 		c, clientId := aClient(t, subscriptionId)
-		author, err := vo.NewUserAuthorWithMemberships(ids2.NewUserId().String(), ids2.NewUserId().String(), vo.SubscriptionUserRole,
-			[]vo.SubscriptionMembership{{SubscriptionId: subscriptionId, SubscriptionRole: vo.UserSubscriptionRole}})
-		require.NoError(t, err)
 
 		var saved *clients.Client
 		repo.EXPECT().SearchById(mock.Anything, clientId).Return(c, nil)
@@ -50,7 +45,7 @@ func TestAddRedirectUri(t *testing.T) {
 				return len(evts) == 1 && evts[0].Type() == backofficeEvents.ClientRedirectUriAddedType
 			}))
 
-		cmd := add_redirect_uri.NewCommand(clientId, "https://example.com/callback", author)
+		cmd := add_redirect_uri.NewCommand(clientId, "https://example.com/callback", subscriptionId)
 		require.NoError(t, newService(t, repo, bus).Add(context.Background(), cmd))
 
 		assert.Contains(t, saved.ToPrimitives().RedirectUris, "https://example.com/callback")
@@ -84,14 +79,12 @@ func TestAddRedirectUri(t *testing.T) {
 			wantCode: clients.ErrClientNotFound,
 		},
 		{
-			desc: "returns forbidden when author lacks subscription access",
+			desc: "returns forbidden when owner belongs to another subscription",
 			cmd: func(t *testing.T) *add_redirect_uri.Command {
-				unauthorized, err := vo.NewUserAuthorFromString(ids2.NewUserId().String(), ids2.NewUserId().String(), vo.SubscriptionUserRole)
-				require.NoError(t, err)
-				return aCommand(t, withAuthor(unauthorized))
+				return aCommand(t, withOwner(ids2.NewSubscriptionId()))
 			},
 			setupRepo: func(repo *clientmocks.MockRepository) {
-				c, _ := aClient(t, ids2.NewSubscriptionId())
+				c, _ := aClient(t, ownerSubscription)
 				repo.EXPECT().SearchById(mock.Anything, mock.Anything).Return(c, nil)
 			},
 			wantCode: clients.ErrInvalidOwnership,
@@ -100,7 +93,7 @@ func TestAddRedirectUri(t *testing.T) {
 			desc: "returns forbidden when client is system resource",
 			cmd:  func(t *testing.T) *add_redirect_uri.Command { return aCommand(t) },
 			setupRepo: func(repo *clientmocks.MockRepository) {
-				c, err := clients.NewClient(ids2.NewClientId(), "system-client", clients.NewOwnership(ids2.NewSubscriptionId()), nil, nil, false, true)
+				c, err := clients.NewClient(ids2.NewClientId(), "system-client", clients.NewOwnership(ownerSubscription), nil, nil, false, true)
 				require.NoError(t, err)
 				c.PullDomainEvents()
 				repo.EXPECT().SearchById(mock.Anything, mock.Anything).Return(c, nil)
@@ -111,7 +104,7 @@ func TestAddRedirectUri(t *testing.T) {
 			desc: "wraps repository save failure",
 			cmd:  func(t *testing.T) *add_redirect_uri.Command { return aCommand(t) },
 			setupRepo: func(repo *clientmocks.MockRepository) {
-				c, _ := aClient(t, ids2.NewSubscriptionId())
+				c, _ := aClient(t, ownerSubscription)
 				repo.EXPECT().SearchById(mock.Anything, mock.Anything).Return(c, nil)
 				repo.EXPECT().Save(mock.Anything, mock.AnythingOfType("*clients.Client")).Return(fmt.Errorf("db error"))
 			},
@@ -121,7 +114,7 @@ func TestAddRedirectUri(t *testing.T) {
 			desc: "returns conflict when repository reports concurrent modification",
 			cmd:  func(t *testing.T) *add_redirect_uri.Command { return aCommand(t) },
 			setupRepo: func(repo *clientmocks.MockRepository) {
-				c, _ := aClient(t, ids2.NewSubscriptionId())
+				c, _ := aClient(t, ownerSubscription)
 				repo.EXPECT().SearchById(mock.Anything, mock.Anything).Return(c, nil)
 				repo.EXPECT().Save(mock.Anything, mock.AnythingOfType("*clients.Client")).Return(persistance.ErrConcurrentModification)
 			},
@@ -151,7 +144,7 @@ func newMocks(t *testing.T) (*clientmocks.MockRepository, *eventmocks.MockBus) {
 func newService(t *testing.T, repo *clientmocks.MockRepository, bus *eventmocks.MockBus) *add_redirect_uri.Service {
 	t.Helper()
 	finder := domain_services.NewClientFinder(repo)
-	return add_redirect_uri.NewService(finder, repo, bus, sharedDomainServices.NewSubscriptionAuthorizer())
+	return add_redirect_uri.NewService(finder, repo, bus)
 }
 
 func assertErrCode(t *testing.T, err error, code app_errors.ErrorCode) {

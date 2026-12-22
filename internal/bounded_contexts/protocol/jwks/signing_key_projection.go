@@ -8,7 +8,7 @@ import (
 
 // SigningKeyProjection is protocol's read model of a key the authorization
 // server signs tokens with. Only the public half is projected: it is what
-// gets published at /oidc/jwks so relying parties can verify our tokens.
+// gets published at /v1/oauth2/jwks so relying parties can verify our tokens.
 // Today it is read straight from security.key_pairs; in the future it will
 // be a projection fed by security's events.
 type SigningKeyProjection struct {

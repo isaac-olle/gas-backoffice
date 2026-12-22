@@ -9,7 +9,7 @@ import (
 	"github.com/isaac-olle/gas-backoffice/internal/shared/buses/event"
 	"github.com/isaac-olle/gas-backoffice/internal/shared/domain/criteria"
 	"github.com/isaac-olle/gas-backoffice/internal/shared/domain/vo/ids"
-	"github.com/isaac-olle/gas-backoffice/internal/shared/events/backoffice"
+	userManagerEvents "github.com/isaac-olle/gas-backoffice/internal/shared/events/user_manager"
 	"github.com/isaac-olle/gas-backoffice/internal/shared/persistance"
 )
 
@@ -22,7 +22,7 @@ func NewSoftDeleteClientsOnSubscriptionDeletedEventHandler(repository clients.Re
 	return &SoftDeleteClientsOnSubscriptionDeletedEventHandler{repository: repository, eventBus: eventBus}
 }
 
-func (h *SoftDeleteClientsOnSubscriptionDeletedEventHandler) Handle(ctx context.Context, evt backoffice.SubscriptionDeleted) error {
+func (h *SoftDeleteClientsOnSubscriptionDeletedEventHandler) Handle(ctx context.Context, evt userManagerEvents.SubscriptionDeleted) error {
 	ownerID, err := ids.NewSubscriptionIdFromString(evt.AggregateID())
 	if err != nil {
 		return app_errors.BadRequestError(clients.ErrClientNotFound).WithCause(err, false)

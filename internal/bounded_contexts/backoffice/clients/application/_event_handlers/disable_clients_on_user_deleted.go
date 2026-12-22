@@ -7,7 +7,7 @@ import (
 	"github.com/isaac-olle/gas-backoffice/internal/shared/app_errors"
 	"github.com/isaac-olle/gas-backoffice/internal/shared/buses/event"
 	"github.com/isaac-olle/gas-backoffice/internal/shared/domain/criteria"
-	backofficeevents "github.com/isaac-olle/gas-backoffice/internal/shared/events/backoffice"
+	userManagerEvents "github.com/isaac-olle/gas-backoffice/internal/shared/events/user_manager"
 )
 
 // DisableClientsOnUserDeletedEventHandler disables (does not delete) every
@@ -22,7 +22,7 @@ func NewDisableClientsOnUserDeletedEventHandler(repository clients.Repository, e
 	return &DisableClientsOnUserDeletedEventHandler{repository: repository, eventBus: eventBus}
 }
 
-func (h *DisableClientsOnUserDeletedEventHandler) Handle(ctx context.Context, evt backofficeevents.UserDeleted) error {
+func (h *DisableClientsOnUserDeletedEventHandler) Handle(ctx context.Context, evt userManagerEvents.UserDeleted) error {
 	userId := evt.AggregateID()
 
 	affectedClients, err := h.repository.Matching(ctx, criteria.Criteria{
@@ -34,6 +34,7 @@ func (h *DisableClientsOnUserDeletedEventHandler) Handle(ctx context.Context, ev
 	}
 
 	for _, client := range affectedClients {
+		//TODO skill de getters
 		if !client.IsEnabled() {
 			continue
 		}

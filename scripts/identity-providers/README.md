@@ -53,7 +53,7 @@ endpoints from Microsoft's tenant-specific OpenID Discovery document. Defaults:
 
 - Reference: `microsoft`; display name: `Microsoft`.
 - Scopes: `openid`, `email`, `profile`.
-- Redirect URI: `https://your-gas-api.example/v1/oidc/callback/microsoft`.
+- Redirect URI: `https://your-gas-api.example/v1/oauth2/callback/microsoft`.
 
 Override `--redirect-uri`, `--reference-name`, `--name` or `--scopes` if needed. Use a
 concrete tenant GUID; `common`/`organizations` discovery has a templated issuer

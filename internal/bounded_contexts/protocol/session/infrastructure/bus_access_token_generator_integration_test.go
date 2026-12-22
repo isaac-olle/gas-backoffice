@@ -47,7 +47,7 @@ func TestIntegrationBusAccessTokenGenerator_GenerateAccessToken(t *testing.T) {
 
 	t.Run("returns query bus errors", func(t *testing.T) {
 		t.Parallel()
-		gen := infrastructure.NewBusAccessTokenGenerator(&mockQueryBus{err: assert.AnError})
+		gen := infrastructure.NewBusAccessTokenGenerator(&mockQueryBus{err: assert.AnError}, fixedAudience("https://backoffice.example"))
 
 		claims := newResolvedTokenClaims(t)
 		_, err := gen.GenerateAccessToken(context.Background(), claims)
@@ -58,7 +58,7 @@ func TestIntegrationBusAccessTokenGenerator_GenerateAccessToken(t *testing.T) {
 	t.Run("dispatches to query bus when authenticated user is resolved", func(t *testing.T) {
 		t.Parallel()
 		bus := &mockQueryBus{result: "signed-jwt"}
-		gen := infrastructure.NewBusAccessTokenGenerator(bus)
+		gen := infrastructure.NewBusAccessTokenGenerator(bus, fixedAudience("https://backoffice.example"))
 
 		token, err := gen.GenerateAccessToken(context.Background(), newResolvedTokenClaims(t))
 

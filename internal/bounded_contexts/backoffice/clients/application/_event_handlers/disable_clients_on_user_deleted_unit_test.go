@@ -14,7 +14,7 @@ import (
 	clientmocks "github.com/isaac-olle/gas-backoffice/internal/bounded_contexts/backoffice/clients/mocks"
 	"github.com/isaac-olle/gas-backoffice/internal/shared/buses/event/mocks"
 	ids2 "github.com/isaac-olle/gas-backoffice/internal/shared/domain/vo/ids"
-	backofficeevents "github.com/isaac-olle/gas-backoffice/internal/shared/events/backoffice"
+	userManagerEvents "github.com/isaac-olle/gas-backoffice/internal/shared/events/user_manager"
 )
 
 func aClientForEventHandlers(t *testing.T, subscriptionId ids2.SubscriptionId) *clients.Client {
@@ -87,7 +87,7 @@ func TestDisableClientsOnUserDeleted(t *testing.T) {
 			client := tt.setup(t, repo, bus, userId)
 
 			handler := event_handlers.NewDisableClientsOnUserDeletedEventHandler(repo, bus)
-			evt := backofficeevents.NewUserDeleted(userId.String())
+			evt := userManagerEvents.NewUserDeleted(userId.String())
 			err := handler.Handle(context.Background(), evt)
 
 			if tt.wantErr {

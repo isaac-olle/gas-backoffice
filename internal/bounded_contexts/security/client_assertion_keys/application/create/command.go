@@ -4,7 +4,7 @@ import (
 	"context"
 	"github.com/isaac-olle/gas-backoffice/internal/shared/buses/command"
 	"github.com/isaac-olle/gas-backoffice/internal/shared/domain/vo"
-	ids2 "github.com/isaac-olle/gas-backoffice/internal/shared/domain/vo/ids"
+	"github.com/isaac-olle/gas-backoffice/internal/shared/domain/vo/ids"
 )
 
 const CommandType command.Type = "command.security.client_assertion_key.create"
@@ -12,22 +12,22 @@ const CommandType command.Type = "command.security.client_assertion_key.create"
 const defaultAlgorithm = "RS256"
 
 type Command struct {
-	id        ids2.ClientAssertionKeyId
-	clientId  ids2.ClientId
+	id        ids.ClientAssertionKeyId
+	clientId  ids.ClientId
 	algorithm string
 	publicKey string
-	author    *vo.UserAuthor
+	owner     ids.SubscriptionId
 }
 
-func NewCommand(id ids2.ClientAssertionKeyId, clientId ids2.ClientId, algorithm, publicKey string, author ...*vo.UserAuthor) *Command {
-	var a *vo.UserAuthor
-	if len(author) > 0 {
-		a = author[0]
+func NewCommand(id ids.ClientAssertionKeyId, clientId ids.ClientId, algorithm, publicKey string, owner ...ids.SubscriptionId) *Command {
+	var o ids.SubscriptionId
+	if len(owner) > 0 {
+		o = owner[0]
 	}
-	return &Command{id: id, clientId: clientId, algorithm: algorithm, publicKey: publicKey, author: a}
+	return &Command{id: id, clientId: clientId, algorithm: algorithm, publicKey: publicKey, owner: o}
 }
 
-func NewDefaultCommand(id ids2.ClientAssertionKeyId, clientId ids2.ClientId, publicKey string) *Command {
+func NewDefaultCommand(id ids.ClientAssertionKeyId, clientId ids.ClientId, publicKey string) *Command {
 	return NewCommand(id, clientId, defaultAlgorithm, publicKey)
 }
 
@@ -43,7 +43,7 @@ func NewCommandHandler(service *Service) *CommandHandler {
 
 func (h *CommandHandler) Handle(ctx context.Context, cmd command.Command) error {
 	if c, ok := cmd.(*Command); ok {
-		c.author, _ = vo.AuthorFromContext(ctx)
+		c.owner, _ = vo.SubscriptionOwnerFromContext(ctx)
 	}
 	return command.Process[*Command, context.Context](ctx, cmd, h.service.Create)
 }

@@ -8,9 +8,11 @@ import (
 
 	"github.com/isaac-olle/gas-backoffice/internal/bounded_contexts/backoffice/clients"
 	"github.com/isaac-olle/gas-backoffice/internal/bounded_contexts/backoffice/clients/application/get"
-	"github.com/isaac-olle/gas-backoffice/internal/shared/domain/vo"
 	ids2 "github.com/isaac-olle/gas-backoffice/internal/shared/domain/vo/ids"
 )
+
+// ownerSubscription is the subscription the default query acts for.
+var ownerSubscription = ids2.NewSubscriptionId()
 
 // ── Query Mother ───────────────────────────────────────────────────────────────
 
@@ -18,30 +20,27 @@ type queryOpt func(*queryBuilder)
 
 type queryBuilder struct {
 	clientId string
-	author   *vo.UserAuthor
+	owner    ids2.SubscriptionId
 }
 
 func withClientId(id string) queryOpt {
 	return func(b *queryBuilder) { b.clientId = id }
 }
 
-func withAuthor(author *vo.UserAuthor) queryOpt {
-	return func(b *queryBuilder) { b.author = author }
+func withOwner(owner ids2.SubscriptionId) queryOpt {
+	return func(b *queryBuilder) { b.owner = owner }
 }
 
 func aQuery(t *testing.T, opts ...queryOpt) *get.Query {
 	t.Helper()
-	adminId := ids2.NewUserId()
-	author, err := vo.NewUserAuthorFromString(adminId.String(), adminId.String(), vo.SystemAdministratorRole)
-	require.NoError(t, err)
 	b := &queryBuilder{
 		clientId: uuid.New().String(),
-		author:   author,
+		owner:    ownerSubscription,
 	}
 	for _, o := range opts {
 		o(b)
 	}
-	return get.NewQuery(b.clientId, b.author)
+	return get.NewQuery(b.clientId, b.owner)
 }
 
 // ── Client Mother ──────────────────────────────────────────────────────────────

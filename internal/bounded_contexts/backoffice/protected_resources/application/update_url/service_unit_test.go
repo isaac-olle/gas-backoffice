@@ -11,9 +11,7 @@ import (
 	"github.com/isaac-olle/gas-backoffice/internal/shared/app_errors"
 	"github.com/isaac-olle/gas-backoffice/internal/shared/buses/event"
 	eventmocks "github.com/isaac-olle/gas-backoffice/internal/shared/buses/event/mocks"
-	"github.com/isaac-olle/gas-backoffice/internal/shared/domain/vo"
 	"github.com/isaac-olle/gas-backoffice/internal/shared/domain/vo/ids"
-	sharedservices "github.com/isaac-olle/gas-backoffice/internal/shared/domain_services"
 	"github.com/isaac-olle/gas-backoffice/internal/shared/events/backoffice"
 	"github.com/isaac-olle/gas-backoffice/internal/shared/persistance"
 	"github.com/stretchr/testify/assert"
@@ -42,13 +40,10 @@ func TestUpdateURL(t *testing.T) {
 			pr, err := protected_resources.NewProtectedResourceWithURL(id, "Resource", protected_resources.NewOwnership(subscriptionID), tc.system, "http://localhost:8090")
 			require.NoError(t, err)
 			pr.PullDomainEvents()
-			authorSubscription := subscriptionID
+			owner := subscriptionID
 			if tc.forbidden {
-				authorSubscription = ids.NewSubscriptionId()
+				owner = ids.NewSubscriptionId()
 			}
-			author, err := vo.NewUserAuthorWithMemberships(ids.NewUserId().String(), ids.NewUserId().String(), vo.SubscriptionUserRole,
-				[]vo.SubscriptionMembership{{SubscriptionId: authorSubscription, SubscriptionRole: vo.UserSubscriptionRole}})
-			require.NoError(t, err)
 			if !tc.invalid {
 				repo.EXPECT().SearchById(mock.Anything, id).Return(pr, nil)
 			}
@@ -64,8 +59,8 @@ func TestUpdateURL(t *testing.T) {
 					})).Return()
 				}
 			}
-			svc := update_url.NewService(domain_services.NewProtectedResourceFinder(repo), repo, bus, sharedservices.NewSubscriptionAuthorizer())
-			err = svc.UpdateURL(context.Background(), update_url.NewCommand(id, tc.url, author))
+			svc := update_url.NewService(domain_services.NewProtectedResourceFinder(repo), repo, bus)
+			err = svc.UpdateURL(context.Background(), update_url.NewCommand(id, tc.url, owner))
 			if tc.want != "" {
 				var appError *app_errors.AppError
 				require.ErrorAs(t, err, &appError)

@@ -11,15 +11,15 @@ const CommandType command.Type = "command.backoffice.scope.hard_delete"
 
 type Command struct {
 	scopeId ids.ScopeId
-	author  *vo.UserAuthor
+	owner   ids.SubscriptionId
 }
 
-func NewCommand(scopeId ids.ScopeId, author ...*vo.UserAuthor) *Command {
-	var a *vo.UserAuthor
-	if len(author) > 0 {
-		a = author[0]
+func NewCommand(scopeId ids.ScopeId, owner ...ids.SubscriptionId) *Command {
+	var a ids.SubscriptionId
+	if len(owner) > 0 {
+		a = owner[0]
 	}
-	return &Command{scopeId: scopeId, author: a}
+	return &Command{scopeId: scopeId, owner: a}
 }
 
 func (c *Command) Type() command.Type { return CommandType }
@@ -32,7 +32,7 @@ func NewCommandHandler(service *Service) *CommandHandler {
 
 func (h *CommandHandler) Handle(ctx context.Context, cmd command.Command) error {
 	if c, ok := cmd.(*Command); ok {
-		c.author, _ = vo.AuthorFromContext(ctx)
+		c.owner, _ = vo.SubscriptionOwnerFromContext(ctx)
 	}
 	return command.Process[*Command, context.Context](ctx, cmd, h.service.HardDelete)
 }

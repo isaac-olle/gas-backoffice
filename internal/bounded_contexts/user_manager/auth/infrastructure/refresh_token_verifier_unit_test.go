@@ -46,7 +46,7 @@ func TestRefreshTokenVerifierParsesTokenID(t *testing.T) {
 			if tt.jti != nil {
 				claims["jti"] = tt.jti
 			}
-			verifier := infrastructure.NewRefreshTokenVerifier(refreshClaimsBus{claims: claims}, "gas")
+			verifier := infrastructure.NewRefreshTokenVerifier(refreshClaimsBus{claims: claims}, "gas", "https://user-manager.example")
 			result, err := verifier.Verify(context.Background(), "refresh-token")
 			if tt.expectedErr != "" {
 				require.ErrorContains(t, err, tt.expectedErr)

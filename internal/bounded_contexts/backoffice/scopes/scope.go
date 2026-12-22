@@ -20,8 +20,6 @@ type Scope struct {
 	isSystem         bool
 	enabled          bool
 	version          int
-	authorId         ids2.UserId
-	authorRole       vo.Role
 }
 
 func (s *Scope) EnsureClientSubscription(clientSubscriptionId ids2.SubscriptionId) error {
@@ -71,7 +69,7 @@ func NewScope(id ids2.ScopeId, name string, ownership Ownership, isSystem bool) 
 		enabled:          true,
 		version:          1,
 	}
-	s.Record(backoffice.NewScopeCreated(s.id.String(), s.name.String(), s.ownership.ProtectedResourceId.String()))
+	s.Record(backoffice.NewScopeCreated(s.id.String(), s.name.String(), s.ownership.ProtectedResourceId.String(), s.ownership.SubscriptionId.String()))
 	return s, nil
 }
 
@@ -114,24 +112,6 @@ func FromPrimitives(p ScopePrimitives) (*Scope, error) {
 	if errArr.HasErrors() {
 		return nil, errArr
 	}
-	var authorId ids2.UserId
-	if p.AuthorId != "" {
-		authorId, err = ids2.NewUserIdFromString(p.AuthorId)
-		if err != nil {
-			errArr.AddError(err)
-		}
-	}
-	authorRole := vo.Role("")
-	if p.AuthorRole != "" {
-		authorRole, err = vo.NewRole(p.AuthorRole)
-		if err != nil {
-			errArr.AddError(err)
-		}
-	}
-	if errArr.HasErrors() {
-		return nil, errArr
-	}
-
 	// A persisted scope always has version >= 1 (the table defaults new rows
 	// to 1, and Save always writes a positive version). A zero only ever
 	// comes from a hand-built ScopePrimitives{} in a test that didn't set it.
@@ -149,8 +129,6 @@ func FromPrimitives(p ScopePrimitives) (*Scope, error) {
 		isSystem:         p.IsSystem,
 		enabled:          p.Enabled,
 		version:          version,
-		authorId:         authorId,
-		authorRole:       authorRole,
 	}
 	return s, nil
 }
@@ -170,7 +148,7 @@ func (s *Scope) Disable() {
 }
 
 func (s *Scope) Delete() {
-	s.Record(backoffice.NewScopeDeleted(s.id.String(), s.ownership.ProtectedResourceId.String()))
+	s.Record(backoffice.NewScopeDeleted(s.id.String(), s.ownership.ProtectedResourceId.String(), s.ownership.SubscriptionId.String()))
 }
 
 func (s *Scope) AddAllowedClient(clientId ids2.ClientId) {

@@ -8,9 +8,7 @@ import (
 	"github.com/isaac-olle/gas-backoffice/internal/shared/app_errors"
 	"github.com/isaac-olle/gas-backoffice/internal/shared/buses/event"
 	eventmocks "github.com/isaac-olle/gas-backoffice/internal/shared/buses/event/mocks"
-	"github.com/isaac-olle/gas-backoffice/internal/shared/domain/vo"
 	"github.com/isaac-olle/gas-backoffice/internal/shared/domain/vo/ids"
-	sharedDomainServices "github.com/isaac-olle/gas-backoffice/internal/shared/domain_services"
 	backofficeEvents "github.com/isaac-olle/gas-backoffice/internal/shared/events/backoffice"
 
 	"github.com/isaac-olle/gas-backoffice/internal/bounded_contexts/backoffice/protected_resources"
@@ -27,15 +25,7 @@ func newService(t *testing.T) (*hard_delete.Service, *prmocks.MockRepository, *e
 	repo := prmocks.NewMockRepository(t)
 	bus := eventmocks.NewMockBus(t)
 	finder := domain_services.NewProtectedResourceFinder(repo)
-	return hard_delete.NewService(finder, repo, bus, sharedDomainServices.NewSubscriptionAuthorizer()), repo, bus
-}
-
-func authorFor(t *testing.T, subscriptionId ids.SubscriptionId) *vo.UserAuthor {
-	t.Helper()
-	author, err := vo.NewUserAuthorWithMemberships(ids.NewUserId().String(), ids.NewUserId().String(), vo.SubscriptionUserRole,
-		[]vo.SubscriptionMembership{{SubscriptionId: subscriptionId, SubscriptionRole: vo.UserSubscriptionRole}})
-	require.NoError(t, err)
-	return author
+	return hard_delete.NewService(finder, repo, bus), repo, bus
 }
 
 func TestHardDelete(t *testing.T) {
@@ -58,47 +48,47 @@ func TestHardDelete(t *testing.T) {
 			})).
 			Return()
 
-		require.NoError(t, svc.HardDelete(context.Background(), hard_delete.NewCommand(prId, authorFor(t, subscriptionId))))
+		require.NoError(t, svc.HardDelete(context.Background(), hard_delete.NewCommand(prId, subscriptionId)))
 		assert.Equal(t, primitives.Id, prId.String())
 	})
 
 	errCases := []struct {
 		desc      string
-		setupRepo func(repo *prmocks.MockRepository) (ids.ProtectedResourceId, *vo.UserAuthor)
+		setupRepo func(repo *prmocks.MockRepository) (ids.ProtectedResourceId, ids.SubscriptionId)
 		wantCode  app_errors.ErrorCode
 	}{
 		{
 			desc: "returns internal error when resource search fails",
-			setupRepo: func(repo *prmocks.MockRepository) (ids.ProtectedResourceId, *vo.UserAuthor) {
+			setupRepo: func(repo *prmocks.MockRepository) (ids.ProtectedResourceId, ids.SubscriptionId) {
 				prId := ids.NewProtectedResourceId()
 				repo.EXPECT().SearchById(mock.Anything, prId).Return(nil, fmt.Errorf("db error"))
-				return prId, authorFor(t, ids.NewSubscriptionId())
+				return prId, ids.NewSubscriptionId()
 			},
 			wantCode: protected_resources.ErrProtectedResourceNotFound,
 		},
 		{
 			desc: "returns not found error when resource is nil",
-			setupRepo: func(repo *prmocks.MockRepository) (ids.ProtectedResourceId, *vo.UserAuthor) {
+			setupRepo: func(repo *prmocks.MockRepository) (ids.ProtectedResourceId, ids.SubscriptionId) {
 				prId := ids.NewProtectedResourceId()
 				repo.EXPECT().SearchById(mock.Anything, prId).Return(nil, nil)
-				return prId, authorFor(t, ids.NewSubscriptionId())
+				return prId, ids.NewSubscriptionId()
 			},
 			wantCode: protected_resources.ErrProtectedResourceNotFound,
 		},
 		{
 			desc: "returns forbidden when caller does not have access to the resource's subscription",
-			setupRepo: func(repo *prmocks.MockRepository) (ids.ProtectedResourceId, *vo.UserAuthor) {
+			setupRepo: func(repo *prmocks.MockRepository) (ids.ProtectedResourceId, ids.SubscriptionId) {
 				pr := aPR(t)
 				prId, err := ids.NewProtectedResourceIdFromString(pr.ToPrimitives().Id)
 				require.NoError(t, err)
 				repo.EXPECT().SearchById(mock.Anything, prId).Return(pr, nil)
-				return prId, authorFor(t, ids.NewSubscriptionId())
+				return prId, ids.NewSubscriptionId()
 			},
 			wantCode: protected_resources.ErrInvalidOwnership,
 		},
 		{
 			desc: "returns forbidden when protected resource is system resource",
-			setupRepo: func(repo *prmocks.MockRepository) (ids.ProtectedResourceId, *vo.UserAuthor) {
+			setupRepo: func(repo *prmocks.MockRepository) (ids.ProtectedResourceId, ids.SubscriptionId) {
 				prId := ids.NewProtectedResourceId()
 				subscriptionId := ids.NewSubscriptionId()
 				pr, err := protected_resources.FromPrimitives(protected_resources.ProtectedResourcePrimitives{
@@ -109,20 +99,20 @@ func TestHardDelete(t *testing.T) {
 				})
 				require.NoError(t, err)
 				repo.EXPECT().SearchById(mock.Anything, prId).Return(pr, nil)
-				return prId, authorFor(t, subscriptionId)
+				return prId, subscriptionId
 			},
 			wantCode: protected_resources.ErrSystemResource,
 		},
 		{
 			desc: "returns internal error when hard delete fails",
-			setupRepo: func(repo *prmocks.MockRepository) (ids.ProtectedResourceId, *vo.UserAuthor) {
+			setupRepo: func(repo *prmocks.MockRepository) (ids.ProtectedResourceId, ids.SubscriptionId) {
 				subscriptionId := ids.NewSubscriptionId()
 				pr := aPROwnedBy(t, subscriptionId)
 				prId, err := ids.NewProtectedResourceIdFromString(pr.ToPrimitives().Id)
 				require.NoError(t, err)
 				repo.EXPECT().SearchById(mock.Anything, prId).Return(pr, nil)
 				repo.EXPECT().HardDelete(mock.Anything, prId).Return(fmt.Errorf("db error"))
-				return prId, authorFor(t, subscriptionId)
+				return prId, subscriptionId
 			},
 			wantCode: protected_resources.ErrProtectedResourceNotSaved,
 		},
@@ -134,8 +124,8 @@ func TestHardDelete(t *testing.T) {
 			repo := prmocks.NewMockRepository(t)
 			bus := eventmocks.NewMockBus(t)
 			finder := domain_services.NewProtectedResourceFinder(repo)
-			prId, author := tc.setupRepo(repo)
-			err := hard_delete.NewService(finder, repo, bus, sharedDomainServices.NewSubscriptionAuthorizer()).HardDelete(context.Background(), hard_delete.NewCommand(prId, author))
+			prId, owner := tc.setupRepo(repo)
+			err := hard_delete.NewService(finder, repo, bus).HardDelete(context.Background(), hard_delete.NewCommand(prId, owner))
 			assertErrCode(t, err, tc.wantCode)
 		})
 	}

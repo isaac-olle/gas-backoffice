@@ -25,7 +25,7 @@ func TestIntegrationPostgresScopeRepository(t *testing.T) {
 	subscriptionID, err := ids.NewSubscriptionIdFromString(rawSubscriptionID)
 	require.NoError(t, err)
 	protectedResourceID := ids.NewProtectedResourceId()
-	_, err = pool.Exec(ctx, `INSERT INTO backoffice.protected_resources (id,name,subscription_id) VALUES ($1,$2,$3)`, protectedResourceID.String(), "Scope Parent", subscriptionID.String())
+	err = integrationtest.InsertProtectedResource(ctx, pool, protectedResourceID.String(), "Scope Parent", subscriptionID.String())
 	require.NoError(t, err)
 	t.Cleanup(func() {
 		_, _ = pool.Exec(ctx, `DELETE FROM backoffice.protected_resources WHERE id=$1`, protectedResourceID.String())
@@ -48,6 +48,7 @@ func TestIntegrationPostgresScopeRepository(t *testing.T) {
 	require.NoError(t, err)
 	require.NotNil(t, loaded)
 	assert.Equal(t, protectedResourceID, loaded.ParentProtectedResourceId())
+	assert.Equal(t, subscriptionID, loaded.SubscriptionId())
 	assert.Equal(t, []string{clientID.String()}, loaded.ToPrimitives().AllowedClientIds)
 
 	matched, err := repo.Matching(ctx, criteria.Criteria{Filters: []criteria.Filter{{Field: "id", Operator: criteria.Equals, Value: id.String()}}})
@@ -56,6 +57,15 @@ func TestIntegrationPostgresScopeRepository(t *testing.T) {
 	missing, err := repo.SearchById(ctx, ids.NewScopeId())
 	require.NoError(t, err)
 	assert.Nil(t, missing)
+
+	// Hard deletion publishes the event before its subscriber cleans up the scopes.
+	_, err = pool.Exec(ctx, "DELETE FROM backoffice.protected_resources WHERE id = $1", protectedResourceID.String())
+	require.NoError(t, err)
+	children, err := repo.FindByDeletedResource(ctx, protectedResourceID, subscriptionID)
+	require.NoError(t, err)
+	require.Len(t, children, 1)
+	assert.Equal(t, id, children[0].Id())
+	assert.Equal(t, subscriptionID, children[0].SubscriptionId())
 
 	require.NoError(t, repo.SoftDelete(ctx, id))
 	deleted, err := repo.SearchById(ctx, id)
@@ -72,7 +82,7 @@ func TestIntegrationPostgresClientProjectionRepository(t *testing.T) {
 	require.NoError(t, err)
 	clientID := ids.NewClientId()
 	t.Cleanup(func() { _, _ = pool.Exec(ctx, `DELETE FROM backoffice.clients WHERE id=$1`, clientID.String()) })
-	_, err = pool.Exec(ctx, `INSERT INTO backoffice.clients (id,name,subscription_id) VALUES ($1,$2,$3)`, clientID.String(), "Projection Client", subscriptionID.String())
+	err = integrationtest.InsertClient(ctx, pool, clientID.String(), "Projection Client", subscriptionID.String())
 	require.NoError(t, err)
 
 	repo := infrastructure.NewClientProjectionRepository(pool)

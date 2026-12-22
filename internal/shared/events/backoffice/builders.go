@@ -50,100 +50,6 @@ func (b *scopeDisabledBuilder) Build(p *event2.Primitives) (event2.Event, error)
 	return ScopeDisabled{BaseEvent: event2.FromPrimitivesBase(p)}, nil
 }
 
-type subscriptionCreatedBuilder struct{}
-
-func NewSubscriptionCreatedBuilder() event2.PrimitiveEventBuilder {
-	return &subscriptionCreatedBuilder{}
-}
-func (b *subscriptionCreatedBuilder) Build(p *event2.Primitives) (event2.Event, error) {
-	return SubscriptionCreated{Name: str(p.Data, "name"), CreatedBy: str(p.Data, "created_by"), BaseEvent: event2.FromPrimitivesBase(p)}, nil
-}
-
-type subscriptionMemberAddedBuilder struct{}
-
-func NewSubscriptionMemberAddedBuilder() event2.PrimitiveEventBuilder {
-	return &subscriptionMemberAddedBuilder{}
-}
-func (b *subscriptionMemberAddedBuilder) Build(p *event2.Primitives) (event2.Event, error) {
-	return SubscriptionMemberAdded{UserId: str(p.Data, "user_id"), SubscriptionRole: str(p.Data, "subscription_role"), BaseEvent: event2.FromPrimitivesBase(p)}, nil
-}
-
-type subscriptionMemberRemovedBuilder struct{}
-
-func NewSubscriptionMemberRemovedBuilder() event2.PrimitiveEventBuilder {
-	return &subscriptionMemberRemovedBuilder{}
-}
-func (b *subscriptionMemberRemovedBuilder) Build(p *event2.Primitives) (event2.Event, error) {
-	return SubscriptionMemberRemoved{UserId: str(p.Data, "user_id"), BaseEvent: event2.FromPrimitivesBase(p)}, nil
-}
-
-// ── Admin ───────────────────────────────────────────────────────────────────
-
-type adminCreatedBuilder struct{}
-
-func NewAdminCreatedBuilder() event2.PrimitiveEventBuilder { return &adminCreatedBuilder{} }
-func (b *adminCreatedBuilder) Build(p *event2.Primitives) (event2.Event, error) {
-	return AdminCreated{
-		Name:      str(p.Data, "name"),
-		BaseEvent: event2.FromPrimitivesBase(p),
-	}, nil
-}
-
-type adminNameChangedBuilder struct{}
-
-func NewAdminNameChangedBuilder() event2.PrimitiveEventBuilder { return &adminNameChangedBuilder{} }
-func (b *adminNameChangedBuilder) Build(p *event2.Primitives) (event2.Event, error) {
-	return AdminNameChanged{
-		Name:      str(p.Data, "name"),
-		BaseEvent: event2.FromPrimitivesBase(p),
-	}, nil
-}
-
-// ── User ────────────────────────────────────────────────────────────────────
-
-type userCreatedBuilder struct{}
-
-func NewUserCreatedBuilder() event2.PrimitiveEventBuilder { return &userCreatedBuilder{} }
-func (b *userCreatedBuilder) Build(p *event2.Primitives) (event2.Event, error) {
-	return UserCreated{
-		Name:      str(p.Data, "name"),
-		BaseEvent: event2.FromPrimitivesBase(p),
-	}, nil
-}
-
-type userDeletedBuilder struct{}
-
-func NewUserDeletedBuilder() event2.PrimitiveEventBuilder { return &userDeletedBuilder{} }
-func (b *userDeletedBuilder) Build(p *event2.Primitives) (event2.Event, error) {
-	return UserDeleted{
-		AuthorID:  str(p.Data, "author_id"),
-		BaseEvent: event2.FromPrimitivesBase(p),
-	}, nil
-}
-
-type userNameChangedBuilder struct{}
-
-func NewUserNameChangedBuilder() event2.PrimitiveEventBuilder { return &userNameChangedBuilder{} }
-func (b *userNameChangedBuilder) Build(p *event2.Primitives) (event2.Event, error) {
-	return UserNameChanged{
-		Name:      str(p.Data, "name"),
-		BaseEvent: event2.FromPrimitivesBase(p),
-	}, nil
-}
-
-// ── Session ───────────────────────────────────────────────────────────────────
-
-type sessionCreatedBuilder struct{}
-
-func NewSessionCreatedBuilder() event2.PrimitiveEventBuilder { return &sessionCreatedBuilder{} }
-func (b *sessionCreatedBuilder) Build(p *event2.Primitives) (event2.Event, error) {
-	return SessionCreated{
-		BaseEvent: event2.FromPrimitivesBase(p),
-	}, nil
-}
-
-// ── Client ────────────────────────────────────────────────────────────────────
-
 type clientCreatedBuilder struct{}
 
 func NewClientCreatedBuilder() event2.PrimitiveEventBuilder { return &clientCreatedBuilder{} }
@@ -235,8 +141,9 @@ func NewProtectedResourceNameUpdatedBuilder() event2.PrimitiveEventBuilder {
 }
 func (b *protectedResourceNameUpdatedBuilder) Build(p *event2.Primitives) (event2.Event, error) {
 	return ProtectedResourceNameUpdated{
-		Name:      str(p.Data, "name"),
-		BaseEvent: event2.FromPrimitivesBase(p),
+		Name:           str(p.Data, "name"),
+		SubscriptionId: str(p.Data, "subscription_id"),
+		BaseEvent:      event2.FromPrimitivesBase(p),
 	}, nil
 }
 
@@ -249,6 +156,7 @@ func (b *scopeCreatedBuilder) Build(p *event2.Primitives) (event2.Event, error) 
 	return ScopeCreated{
 		Name:                str(p.Data, "name"),
 		ProtectedResourceId: str(p.Data, "protected_resource_id"),
+		SubscriptionId:      str(p.Data, "subscription_id"),
 		BaseEvent:           event2.FromPrimitivesBase(p),
 	}, nil
 }
@@ -259,6 +167,7 @@ func NewScopeDeletedBuilder() event2.PrimitiveEventBuilder { return &scopeDelete
 func (b *scopeDeletedBuilder) Build(p *event2.Primitives) (event2.Event, error) {
 	return ScopeDeleted{
 		ProtectedResourceId: str(p.Data, "protected_resource_id"),
+		SubscriptionId:      str(p.Data, "subscription_id"),
 		BaseEvent:           event2.FromPrimitivesBase(p),
 	}, nil
 }

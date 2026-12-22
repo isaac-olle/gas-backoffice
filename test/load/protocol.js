@@ -67,9 +67,9 @@ function tokenRequest(values) {
   } else {
     values.client_id = clientID; // Public authorization-code clients authenticate with PKCE.
   }
-  const response = http.post(`${baseURL}/oidc/token`, form(values), {
+  const response = http.post(`${baseURL}/v1/oauth2/token`, form(values), {
     headers, redirects: 0, responseType: 'text', timeout: __ENV.REQUEST_TIMEOUT || '10s',
-    tags: { name: 'POST /oidc/token' }, responseCallback: http.expectedStatuses(200),
+    tags: { name: 'POST /v1/oauth2/token' }, responseCallback: http.expectedStatuses(200),
   });
   let body;
   try { body = response.json(); } catch (_) { body = null; }
@@ -90,8 +90,8 @@ export function authorize() {
     state: encoding.b64encode(crypto.randomBytes(24), 'rawurl'),
     code_challenge: challenge, code_challenge_method: 'S256',
   });
-  const response = http.get(`${baseURL}/oidc/authorize?${query}`, {
-    redirects: 0, timeout: __ENV.REQUEST_TIMEOUT || '10s', tags: { name: 'GET /oidc/authorize' },
+  const response = http.get(`${baseURL}/v1/oauth2/authorize?${query}`, {
+    redirects: 0, timeout: __ENV.REQUEST_TIMEOUT || '10s', tags: { name: 'GET /v1/oauth2/authorize' },
     responseCallback: http.expectedStatuses(302),
   });
   check(response, {

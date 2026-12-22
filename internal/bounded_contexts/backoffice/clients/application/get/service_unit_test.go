@@ -5,9 +5,7 @@ import (
 	"testing"
 
 	"github.com/isaac-olle/gas-backoffice/internal/shared/app_errors"
-	"github.com/isaac-olle/gas-backoffice/internal/shared/domain/vo"
 	ids2 "github.com/isaac-olle/gas-backoffice/internal/shared/domain/vo/ids"
-	sharedDomainServices "github.com/isaac-olle/gas-backoffice/internal/shared/domain_services"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/mock"
@@ -28,32 +26,14 @@ func TestGet(t *testing.T) {
 		subscriptionId := ids2.NewSubscriptionId()
 		c, clientId := aClientWithId(t, "my-get-client", subscriptionId)
 		repo.EXPECT().SearchById(mock.Anything, clientId).Return(c, nil)
-		author, err := vo.NewUserAuthorWithMemberships(ids2.NewUserId().String(), ids2.NewUserId().String(), vo.SubscriptionUserRole,
-			[]vo.SubscriptionMembership{{SubscriptionId: subscriptionId, SubscriptionRole: vo.UserSubscriptionRole}})
-		require.NoError(t, err)
 
-		result, err := newService(t, repo).Get(context.Background(), get.NewQuery(clientId.String(), author))
+		result, err := newService(t, repo).Get(context.Background(), get.NewQuery(clientId.String(), subscriptionId))
 		require.NoError(t, err)
 		c, ok := result.(*clients.Client)
 		require.True(t, ok)
 		p := c.ToPrimitives()
 		assert.Equal(t, "my-get-client", p.Name)
 		assert.Equal(t, clientId.String(), p.Id)
-	})
-
-	t.Run("returns the client when the caller is a system administrator", func(t *testing.T) {
-		t.Parallel()
-		repo := clientmocks.NewMockRepository(t)
-		clientId := ids2.NewClientId()
-		c, err := clients.NewClient(clientId, "tenant-client", clients.NewOwnership(ids2.NewSubscriptionId()), nil, nil, false, false)
-		require.NoError(t, err)
-		repo.EXPECT().SearchById(mock.Anything, clientId).Return(c, nil)
-		adminId := ids2.NewUserId()
-		author, err := vo.NewUserAuthorFromString(adminId.String(), adminId.String(), vo.SystemAdministratorRole)
-		require.NoError(t, err)
-
-		_, err = newService(t, repo).Get(context.Background(), get.NewQuery(clientId.String(), author))
-		require.NoError(t, err)
 	})
 
 	errCases := []struct {
@@ -76,11 +56,9 @@ func TestGet(t *testing.T) {
 			wantCode: clients.ErrClientNotFound,
 		},
 		{
-			desc: "returns forbidden when author lacks subscription access",
+			desc: "returns forbidden when owner belongs to another subscription",
 			query: func(t *testing.T) *get.Query {
-				unauthorized, err := vo.NewUserAuthorFromString(ids2.NewUserId().String(), ids2.NewUserId().String(), vo.SubscriptionUserRole)
-				require.NoError(t, err)
-				return aQuery(t, withAuthor(unauthorized))
+				return aQuery(t, withOwner(ids2.NewSubscriptionId()))
 			},
 			setupRepo: func(repo *clientmocks.MockRepository) {
 				c, _ := aClientWithId(t, "other-client", ids2.NewSubscriptionId())
@@ -108,7 +86,7 @@ func TestGet(t *testing.T) {
 func newService(t *testing.T, repo *clientmocks.MockRepository) *get.Service {
 	t.Helper()
 	finder := domain_services.NewClientFinder(repo)
-	return get.NewService(finder, sharedDomainServices.NewSubscriptionAuthorizer())
+	return get.NewService(finder)
 }
 
 func assertErrCode(t *testing.T, err error, code app_errors.ErrorCode) {

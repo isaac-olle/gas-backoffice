@@ -5,6 +5,7 @@ package infrastructure_test
 import (
 	"context"
 	"encoding/json"
+	totalsInfra "github.com/isaac-olle/gas-backoffice/internal/bounded_contexts/audit/totals/infrastructure"
 	"testing"
 	"time"
 
@@ -26,7 +27,7 @@ func TestIntegrationPostgresEventLogRepository(t *testing.T) {
 	require.NoError(t, err)
 	t.Cleanup(func() { _ = tx.Rollback(context.Background()) })
 	ctx := pginfra.ContextWithTx(t.Context(), tx)
-	totals := pginfra.NewPostgresTotalsRepository(pginfra.NewTotalsRepository(pool), "audit", "audit_events")
+	totals := totalsInfra.NewPostgresTotalsRepository(totalsInfra.NewTotalsRepository(pool), "audit", "audit_events")
 	repo := infrastructure.NewPostgresEventLogRepository(pool, totals)
 	author, role := "integration-author", "system_administrator"
 	older := event_logs.EventLog{

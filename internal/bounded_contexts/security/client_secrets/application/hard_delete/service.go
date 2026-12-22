@@ -5,18 +5,16 @@ import (
 	"errors"
 	"github.com/isaac-olle/gas-backoffice/internal/shared/app_errors"
 	"github.com/isaac-olle/gas-backoffice/internal/shared/domain/vo/ids"
-	sharedDomainServices "github.com/isaac-olle/gas-backoffice/internal/shared/domain_services"
 
 	"github.com/isaac-olle/gas-backoffice/internal/bounded_contexts/security/client_secrets"
 )
 
 type Service struct {
 	repository client_secrets.Repository
-	authorizer *sharedDomainServices.SubscriptionAuthorizer
 }
 
-func NewService(repository client_secrets.Repository, authorizer *sharedDomainServices.SubscriptionAuthorizer) *Service {
-	return &Service{repository: repository, authorizer: authorizer}
+func NewService(repository client_secrets.Repository) *Service {
+	return &Service{repository: repository}
 }
 
 func (s *Service) HardDelete(ctx context.Context, cmd *Command) error {
@@ -48,7 +46,7 @@ func (s *Service) HardDelete(ctx context.Context, cmd *Command) error {
 			WithDescription("client secret not found")
 	}
 
-	if err = s.authorizer.Check(cs, cmd.author); err != nil {
+	if err = cs.EnsureSubscriptionAccess([]ids.SubscriptionId{cmd.owner}); err != nil {
 		return app_errors.AddTrace(err)
 	}
 	if err = cs.EnsureClientOwnership(clientId); err != nil {

@@ -8,7 +8,6 @@ import (
 	"github.com/isaac-olle/gas-backoffice/internal/shared/app_errors"
 	"github.com/isaac-olle/gas-backoffice/internal/shared/buses/event"
 	"github.com/isaac-olle/gas-backoffice/internal/shared/domain/vo/ids"
-	sharedDomainServices "github.com/isaac-olle/gas-backoffice/internal/shared/domain_services"
 	"github.com/isaac-olle/gas-backoffice/internal/shared/persistance"
 )
 
@@ -17,7 +16,6 @@ type Service struct {
 	repository                 client_secrets.Repository
 	secretHasher               client_secrets.SecretHasher
 	eventBus                   event.Bus
-	authorizer                 *sharedDomainServices.SubscriptionAuthorizer
 }
 
 func NewService(
@@ -25,9 +23,8 @@ func NewService(
 	repository client_secrets.Repository,
 	secretHasher client_secrets.SecretHasher,
 	eventBus event.Bus,
-	authorizer *sharedDomainServices.SubscriptionAuthorizer,
 ) *Service {
-	return &Service{clientProjectionRepository: clientProjectionRepository, repository: repository, secretHasher: secretHasher, eventBus: eventBus, authorizer: authorizer}
+	return &Service{clientProjectionRepository: clientProjectionRepository, repository: repository, secretHasher: secretHasher, eventBus: eventBus}
 }
 
 func (s *Service) Create(ctx context.Context, cmd *Command) error {
@@ -37,7 +34,7 @@ func (s *Service) Create(ctx context.Context, cmd *Command) error {
 			WithDescription("client not found").WithCause(err, false)
 	}
 
-	if err = s.authorizer.Check(projection, cmd.author); err != nil {
+	if err = projection.EnsureSubscriptionAccess([]ids.SubscriptionId{cmd.owner}); err != nil {
 		return app_errors.AddTrace(err)
 	}
 

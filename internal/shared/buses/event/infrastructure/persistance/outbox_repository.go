@@ -8,7 +8,6 @@ import (
 
 	"github.com/isaac-olle/gas-backoffice/internal/shared/buses/event"
 	"github.com/isaac-olle/gas-backoffice/internal/shared/domain/vo"
-	"github.com/isaac-olle/gas-backoffice/internal/shared/domain/vo/ids"
 	pg "github.com/isaac-olle/gas-backoffice/internal/shared/persistance/infrastructure"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -56,6 +55,7 @@ func (r *Repository) Save(ctx context.Context, events []event.Event) error {
 // Pull atomically removes and returns the oldest available event.
 func (r *Repository) Pull(ctx context.Context) (*event.OutboxMessage, error) {
 	var primitives event.Primitives
+	var authorID, authorRole string
 	err := r.postgres.QueryRow(ctx,
 		`DELETE FROM events.outbox_event_bus
 		 WHERE event_id = (
@@ -64,7 +64,7 @@ func (r *Repository) Pull(ctx context.Context) (*event.OutboxMessage, error) {
 		     LIMIT 1 FOR UPDATE SKIP LOCKED
 		 )
 		 RETURNING payload, COALESCE(author_id, ''), COALESCE(author_role, '')`,
-	).Scan(&primitives, &primitives.AuthorId, &primitives.AuthorRole)
+	).Scan(&primitives, &authorID, &authorRole)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, nil
 	}
@@ -78,10 +78,10 @@ func (r *Repository) Pull(ctx context.Context) (*event.OutboxMessage, error) {
 	if primitives.ID == "" {
 		return nil, fmt.Errorf("%w: payload has no event ID", event.ErrCorruptEvent)
 	}
-	return r.buildMessage(&primitives)
+	return r.buildMessage(&primitives, authorID, authorRole)
 }
 
-func (r *Repository) buildMessage(primitives *event.Primitives) (message *event.OutboxMessage, err error) {
+func (r *Repository) buildMessage(primitives *event.Primitives, authorID, authorRole string) (message *event.OutboxMessage, err error) {
 	defer func() {
 		if value := recover(); value != nil {
 			message = nil
@@ -96,18 +96,8 @@ func (r *Repository) buildMessage(primitives *event.Primitives) (message *event.
 		return nil, fmt.Errorf("%w %s: builder returned no event", event.ErrCorruptEvent, primitives.ID)
 	}
 	message = &event.OutboxMessage{Event: evt}
-	if primitives.AuthorId == "" {
-		return message, nil
+	if message.Author, err = authorFromColumns(authorID, authorRole); err != nil {
+		return nil, fmt.Errorf("%w %s: %w", event.ErrCorruptEvent, primitives.ID, err)
 	}
-	role, err := vo.NewRole(primitives.AuthorRole)
-	if err != nil {
-		return nil, fmt.Errorf("%w %s: invalid author role: %w", event.ErrCorruptEvent, primitives.ID, err)
-	}
-	authorID, err := ids.NewUserIdFromString(primitives.AuthorId)
-	if err != nil {
-		return nil, fmt.Errorf("%w %s: invalid author ID: %w", event.ErrCorruptEvent, primitives.ID, err)
-	}
-	// The outbox persists only the author's ID and role, not AdminId.
-	message.Author = &vo.UserAuthor{Id: authorID, Role: role}
 	return message, nil
 }

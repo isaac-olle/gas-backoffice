@@ -18,5 +18,5 @@ func assertErrCode(t *testing.T, err error, code app_errors.ErrorCode) {
 }
 
 func newScopeCreated(scopeId, protectedResourceId string) backofficeevents.ScopeCreated {
-	return backofficeevents.NewScopeCreated(scopeId, "a-scope", protectedResourceId)
+	return backofficeevents.NewScopeCreated(scopeId, "a-scope", protectedResourceId, "00000000-0000-0000-0000-000000000001")
 }
